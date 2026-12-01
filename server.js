@@ -16,7 +16,15 @@ const DEFAULT_CLIENT_B64 = process.env.ZAHIR_CLIENT_B64 || 'NjljYjNlYTMxN2EzMmM0
 // client yang dipakai situs Zahir Online (go.zahironline.com, 'ZahirOnline-GO'): client_id sama, secret berbeda satu digit dari bawaan di atas.
 // Login mencoba bawaan dulu; bila 401 dicoba client berikutnya, dan client yang berhasil dikembalikan ke browser untuk panggilan selanjutnya.
 const GO_CLIENT_B64 = 'NjljYjNlYTMxN2EzMmM0ZTYxNDNlNjY1ZmRiMjBiMTQ6MTEyNmQ1MWQyZTkwZjg=';
-const CLIENT_CANDIDATES = [...new Set([GO_CLIENT_B64, DEFAULT_CLIENT_B64])];
+// Secret client situs GO berganti tiap bulan dengan pola {MM}{YY} + 'd51d2e90f8' (1026 = Okt 2026, 1126 = Nov 2026, 1226 = Des 2026).
+// Kandidat disusun dari bulan berjalan (WIB), lalu bulan sebelum/sesudahnya (antisipasi pergantian bulan & selisih jam), baru nilai tetap di atas.
+const GO_CLIENT_ID = '69cb3ea317a32c4e6143e665fdb20b14', GO_SECRET_TAIL = 'd51d2e90f8';
+function goClientFor(d) { const mm = String(d.getUTCMonth() + 1).padStart(2, '0'), yy = String(d.getUTCFullYear() % 100).padStart(2, '0'); return Buffer.from(`${GO_CLIENT_ID}:${mm}${yy}${GO_SECRET_TAIL}`).toString('base64'); }
+function clientCandidates(now = new Date()) {
+  const wib = new Date(now.getTime() + 7 * 3600e3), at = k => new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() + k, 1));
+  const env = process.env.ZAHIR_GO_CLIENT_B64 ? [process.env.ZAHIR_GO_CLIENT_B64] : [];
+  return [...new Set([...env, goClientFor(at(0)), goClientFor(at(-1)), goClientFor(at(1)), GO_CLIENT_B64, DEFAULT_CLIENT_B64])];
+}
 const COMPANY_ENDPOINTS = ['/api/v3/user_companies', '/api/v2/user_companies', '/api/v2/companies', '/api/v1/user_companies'];
 
 // Versi online (Vercel): tanpa penyimpanan file, ekspor Excel dibuat di browser, hanya server Zahir Online.
@@ -117,7 +125,20 @@ function explain(e, url) {
   if (code === 'ECONNRESET') return `Koneksi ke ${host} terputus (ECONNRESET). Kalau server memakai http, pastikan alamat ditulis http://, bukan https://.`;
   return `Tidak bisa menghubungi ${host}: ${c.message || e.message}${code ? ' (' + code + ')' : ''}`;
 }
+// sesi yang dibuat bulan lalu masih membawa client GO lama: bila Zahir menolak (401), ulangi sekali dengan client GO bulan berjalan
+const isGoClient = c => { try { const [id, sec] = Buffer.from(String(c || ''), 'base64').toString('utf8').split(':'); return id === GO_CLIENT_ID && new RegExp('^\\d{4}' + GO_SECRET_TAIL + '$').test(sec || ''); } catch { return false; } };
 async function zfetch(url, headers = {}, method = 'GET', body) {
+  const r = await zfetch1(url, headers, method, body);
+  if (r.status === 401 && /^Bearer /.test(headers.Authorization || '') && isGoClient(headers.client)) {
+    for (const c of clientCandidates().filter(isGoClient)) {
+      if (c === headers.client) continue;
+      const r2 = await zfetch1(url, { ...headers, client: c }, method, body);
+      if (r2.status !== 401) return r2;
+    }
+  }
+  return r;
+}
+async function zfetch1(url, headers = {}, method = 'GET', body) {
   let r;
   try {
     r = await fetch(url, {
@@ -148,7 +169,7 @@ app.post('/auth/login', async (req, res) => {
     if (!req.body.username || !password) return res.status(400).json({ error: 'Email dan password wajib diisi' });
     const basic = 'Basic ' + Buffer.from(`${req.body.username}:${password}`).toString('base64');
     // client diisi pemakai → dipakai apa adanya; kalau tidak, coba client Zahir Online GO lalu bawaan sampai tidak 401
-    const tries = String(req.body.client || '').trim() ? [clientB64(req.body.client)] : CLIENT_CANDIDATES;
+    const tries = String(req.body.client || '').trim() ? [clientB64(req.body.client)] : clientCandidates();
     let r = null, usedClient = tries[0];
     for (const c of tries) { usedClient = c; r = await zfetch(server + '/api/v2/me', { Authorization: basic, client: c }); if (r.status !== 401) break; }
     if (!r.json?.access_token) {
