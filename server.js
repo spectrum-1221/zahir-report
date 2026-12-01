@@ -103,7 +103,7 @@ function normServer(s) {
   return s;
 }
 function clientB64(v) {
-  v = String(v || '').trim();
+  v = String(v || '').trim().replace(/^client\s*:\s*/i, '').replace(/^basic\s+/i, '').replace(/^['"]|['"]$/g, '');
   if (!v) return DEFAULT_CLIENT_B64;
   return v.includes(':') ? Buffer.from(v).toString('base64') : v;
 }
@@ -155,7 +155,7 @@ app.post('/auth/login', async (req, res) => {
       const msg = r.json?.error?.message || r.json?.message || r.json?.detail?.message || (r.status === 401 ? 'Email / password salah' : 'Token tidak ada di respons');
       const host = server.replace(/^https?:\/\//i, '');
       // diagnosa tanpa membocorkan password: server, email yang diterima, cara kirim, panjang password, ada spasi di tepi atau tidak
-      const hint = r.status === 401 ? ` — dicoba ke server "${host}", email "${req.body.username}", password ${password.length} karakter${password !== password.trim() ? ' (ADA spasi di awal/akhir)' : ''}, dikirim via ${via}. Bila angka itu tidak sama dengan panjang password Anda, ketik ulang password (jangan autofill).` : '';
+      const hint = r.status === 401 ? ` — dicoba ke server "${host}", email "${req.body.username}", password ${password.length} karakter${password !== password.trim() ? ' (ADA spasi di awal/akhir)' : ''}, dikirim via ${via}, client ${String(req.body.client || '').trim() ? 'isian manual' : 'otomatis (' + tries.length + ' dicoba)'}. Bila angka itu tidak sama dengan panjang password Anda, ketik ulang password (jangan autofill). Bila email & password pasti benar (bisa masuk di go.zahironline.com), isi 'Lanjutan: client Zahir Online' dengan header client dari situs itu.` : '';
       return res.status(r.status === 200 ? 502 : r.status).json({ error: `Login gagal (HTTP ${r.status}): ${msg}${hint}` });
     }
     res.json({ server, me: r.json, client: usedClient });
