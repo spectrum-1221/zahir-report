@@ -653,7 +653,7 @@ const CATALOG = [
       filters:[{preset:'date',asof:true,label:'Per Tanggal'},
         {type:'choice',key:'src',opt:true,label:'Acuan stok minimum',options:[['daftar','Daftar stok minimum (upload Excel/CSV)'],['angka','Satu angka untuk semua barang'],['produk','Stok minimum di data produk Zahir']]},
         {type:'number',key:'min',opt:true,label:'Stok minimum (angka)',ph:'untuk semua barang / barang di luar daftar'},
-        {type:'choice',key:'cat',opt:true,label:'Kelompok Produk',options:[['','Semua kelompok produk']],cats:true},
+        {type:'combo',key:'cat',opt:true,label:'Kelompok Produk',cats:true},
         {type:'choice',key:'show',opt:true,label:'Menampilkan Produk',options:[['kecil','Lebih Kecil dari Stok Minimum'],['besar','Lebih Besar dari Stok Minimum'],['all','All']]},
         {type:'text',key:'q',opt:true,label:'Cari produk (kode / nama)'}] },
   ]},
@@ -1276,7 +1276,7 @@ const isActive=o=>{ if(!o||typeof o!=='object') return true;
   if(o.deleted_at) return false; return true; };
 const pickv=(o,keys)=>{ for(const k of keys) if(o[k]!=null&&o[k]!=='') return o[k]; return ''; };
 const LOOK={};  // cache daftar pilihan per sumber/endpoint (per database)
-function LOOK_CLEAR(){ for(const k of Object.keys(LOOK)) delete LOOK[k]; }
+function LOOK_CLEAR(){ for(const k of Object.keys(LOOK)) delete LOOK[k]; if(typeof smCats!=='undefined') smCats.reset(); }
 async function optionsFor(f){
   const src=f.source==='endpoint'?{ep:f.endpoint,code:['code','kode'],name:['name','nama','title','description']}:SOURCES[f.source]; if(!src||!src.ep) return [];
   const k=src.ep; if(LOOK[k]) return LOOK[k];
@@ -1303,9 +1303,16 @@ async function buildFilterPanel(r){
   for(let i=0;i<defs.length;i++){
     const f=defs[i], id='f'+i, wrap=document.createElement('div');
     if(f.opt){   // filter di browser saja (tidak dikirim ke server Zahir): angka, pilihan, atau teks
+      if(f.type==='combo'){   // dropdown dengan pencarian, mis. Kelompok Produk; kosong = All
+        wrap.innerHTML=`<label>${esc(f.label)}</label><div class="lk"><input id="${id}" placeholder="All" autocomplete="off"><div class="list hide" id="${id}l" style="max-height:220px;overflow-y:auto"></div></div>`; g.appendChild(wrap);
+        let sel=null; const ALL={id:'',code:'',name:'All'};
+        const setSel=c=>{ sel=c&&c.id?c:null; $('#'+id).placeholder=sel?sel.name:'All'; $('#'+id).value=''; };
+        combobox('#'+id,'#'+id+'l',()=>[ALL,...(f.cats?smCats.list():[])],setSel,null,()=>sel?[sel]:[ALL]);
+        $('#'+id).addEventListener('keydown',e=>{ if(e.key==='Backspace'&&!e.target.value) setSel(null); });
+        FV[f.key]={type:'opt',get:()=>sel?sel.name:'',text:()=>sel?sel.name:''};
+        if(f.cats) smCats.loadApi(); continue; }
       if(f.type==='choice'){ wrap.innerHTML=`<label>${esc(f.label)}</label><select id="${id}">${f.options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`; g.appendChild(wrap);
-        FV[f.key]={type:'opt',get:()=>$('#'+id).value,text:()=>$('#'+id).selectedIndex>0?$('#'+id).selectedOptions[0].textContent:'',sel:'#'+id};
-        if(f.cats) smLoadCats('#'+id); }
+        FV[f.key]={type:'opt',get:()=>$('#'+id).value,text:()=>$('#'+id).selectedIndex>0?$('#'+id).selectedOptions[0].textContent:''}; }
       else { wrap.innerHTML=`<label>${esc(f.label)}</label><input id="${id}"${f.type==='number'?' inputmode="decimal"':''} placeholder="${esc(f.ph||'kosong = semua')}" autocomplete="off">`; g.appendChild(wrap);
         FV[f.key]={type:'opt',get:()=>$('#'+id).value.trim(),text:()=>$('#'+id).value.trim()}; }
       continue; }
@@ -1391,7 +1398,7 @@ function combobox(inputSel,listSel,source,onPick,remote,selected){
     else { items=(source?source():[]); if(q) items=items.filter(x=>(x.code+' '+x.name).toLowerCase().includes(q)); }
     items=items.slice(0,q?60:400);
     const sel=selected?new Set(selected().map(x=>String(x.id))):null;
-    box.innerHTML=items.length?items.map((x,i)=>`<div data-i="${i}" class="${sel&&sel.has(String(x.id))?'on':''}"><span class="lc">${esc(x.code)}</span><span class="ln">${esc(x.name)}</span>${sel&&sel.has(String(x.id))?'<span class="lk-ok">✓</span>':''}</div>`).join(''):'<div style="color:#999">tidak ada</div>';
+    box.innerHTML=items.length?items.map((x,i)=>`<div data-i="${i}" class="${sel&&sel.has(String(x.id))?'on':''}">${x.code===''&&x.name?'':`<span class="lc">${esc(x.code)}</span>`}<span class="ln">${esc(x.name)}</span>${sel&&sel.has(String(x.id))?'<span class="lk-ok">✓</span>':''}</div>`).join(''):'<div style="color:#999">tidak ada</div>';
     box.classList.remove('hide');
     // setelah dipilih, daftar ditutup supaya pilihan yang sudah ada terlihat; klik kolom lagi untuk menambah
     box.querySelectorAll('div[data-i]').forEach(el=>el.onclick=()=>{ onPick(items[+el.dataset.i]); inp.value=''; box.classList.add('hide'); inp.blur(); });
@@ -1771,7 +1778,7 @@ function renderStock(rows,d1,d2){
   $('#pgRpt').classList.remove('wide');
   const opt={}; for(const [k,v] of Object.entries(FV)) if(v.type==='opt') opt[k]=v.get();
   const LS=smList(); if((opt.src||'daftar')==='daftar') opt.list=LS?LS.map:{};
-  if(FV.cat?.sel) smLoadCats(FV.cat.sel,rows);
+  smCats.fromRows(rows);
   const R=StokMin.build(rows,opt); const L=R.rows;
   $('#rCo').textContent=st.company?.name||''; const TTL=R.show==='all'?'LAPORAN STOK PRODUK TERHADAP STOK MINIMUM':R.show==='besar'?'LAPORAN PRODUK DI ATAS STOK MINIMUM':'LAPORAN PRODUK DI BAWAH STOK MINIMUM'; $('#rTitle').textContent=TTL;
   $('#rPer').innerHTML=`Per Tanggal : ${esc(fmtDate(d2))}<div>${esc(StokMin.acuanText(R))}</div>`; filterSummary();
@@ -1806,13 +1813,12 @@ function renderStock(rows,d1,d2){
   $('#btnXlsx').onclick=()=>exportXlsx({ rows:L.map(r=>({...r,__neg:R.all&&r.below})), cols, labels, numeric, kind:'table', dec, period:`Per Tanggal : ${fmtDate(d2)}`, sub:TTL, note:StokMin.acuanText(R), fileName:`StokMinimum_${d2}.xlsx` });
 }
 // daftar stok minimum per database, disimpan di browser ini (localStorage) — versi online tidak punya penyimpanan bersama
-// isi pilihan Kelompok Produk: daftar kategori produk dari API Zahir (bila endpoint tersedia) + kategori yang ada di data laporan
-async function smLoadCats(sel,fromRows){
-  const box=$(sel); if(!box) return; const names=new Set([...box.options].slice(1).map(o=>o.value));
-  if(!fromRows&&!smLoadCats.api){ smLoadCats.api=[]; for(const ep of ['/api/v2/product_categories?per_page=1000','/api/v2/products/categories?per_page=1000']){ try{ const l=listOf(await zget(ep)).map(x=>String(x.name||x.nama||'')).filter(Boolean); if(l.length){ smLoadCats.api=l; break; } }catch{} } }
-  for(const n of [...(smLoadCats.api||[]),...(fromRows||[]).map(p=>p.inv&&p.category).filter(Boolean)]) names.add(n);
-  const cur=box.value; box.innerHTML=box.options[0].outerHTML+[...names].sort((a,b)=>a.localeCompare(b,'id')).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''); box.value=cur;
-}
+// pilihan Kelompok Produk: daftar kategori produk dari API Zahir (bila endpoint tersedia) + kategori yang ada di data laporan
+const smCats={ names:new Set(), api:false,
+  list(){ return [...this.names].sort((a,b)=>a.localeCompare(b,'id')).map(n=>({id:n,code:'',name:n})); },
+  async loadApi(){ if(this.api) return; this.api=true; for(const ep of ['/api/v2/product_categories?per_page=1000','/api/v2/products/categories?per_page=1000']){ try{ const l=listOf(await zget(ep)).map(x=>String(x.name||x.nama||'')).filter(Boolean); if(l.length){ l.forEach(n=>this.names.add(n)); break; } }catch{} } },
+  fromRows(rows){ for(const p of rows||[]) if(p.inv&&p.category) this.names.add(p.category); },
+  reset(){ this.names=new Set(); this.api=false; } };
 const smKey=()=>'zlv.stokmin.'+(st.slug||st.company?.id||'');
 function smList(){ try{ const j=JSON.parse(localStorage.getItem(smKey())); return j&&j.map?j:null; }catch{ return null; } }
 function smSave(v){ try{ v?localStorage.setItem(smKey(),JSON.stringify(v)):localStorage.removeItem(smKey()); }catch(err){ toast('Daftar tidak bisa disimpan di browser ini: '+err.message,'err'); } }
