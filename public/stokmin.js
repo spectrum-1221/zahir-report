@@ -16,7 +16,7 @@
     const q = x.quantity || {};
     return {
       id: str(x.id), code: str(x.code), name: str(x.name),
-      category: str(x.category?.name), unit: str(x.unit?.name || x.unit?.code),
+      category: str(x.category?.name), category_id: str(x.category?.id), unit: str(x.unit?.name || x.unit?.code),
       on_hand: num(q.on_hand), available: q.available != null ? num(q.available) : num(q.on_hand),
       minimum_stock: num(x.minimum_stock),
       inv: x.is_tracked_as_inventory !== false, active: x.is_active !== false,
@@ -54,7 +54,8 @@
   }
 
   // opt: { src: 'daftar' | 'angka' | 'produk', list: {kode_kecil: angka} (daftar upload), min: '' | angka,
-  //        basis: 'on_hand' | 'available', q: teks pencarian kategori/kode/nama }
+  //        show: 'kecil' (stok < minimum) | 'besar' (stok ≥ minimum) | 'all', cat: nama kelompok produk ('' = semua),
+  //        basis: 'on_hand' | 'available', q: teks pencarian kode/nama }
   // src 'daftar': acuan dari daftar (cocok per kode, lalu per nama); barang yang tidak ada di daftar memakai angka 'min' bila diisi, selain itu dilewati
   // src 'angka' : angka 'min' untuk semua barang;  src 'produk': minimum_stock di data produk Zahir
   function build(products, opt) {
@@ -65,28 +66,29 @@
     const basis = opt.basis === 'available' ? 'available' : 'on_hand';
     const q = str(opt.q).trim().toLowerCase();
     const inv = products.filter(p => p.inv && p.active);
-    const cek = q ? inv.filter(p => (p.category + ' ' + p.code + ' ' + p.name).toLowerCase().includes(q)) : inv;
-    const rows = []; let unlisted = 0;
+    const cat = keyOf(opt.cat), show = opt.show === 'all' || opt.all ? 'all' : opt.show === 'besar' ? 'besar' : 'kecil';
+    const cek = inv.filter(p => (!cat || keyOf(p.category) === cat || keyOf(p.category_id) === cat) && (!q || (p.category + ' ' + p.code + ' ' + p.name).toLowerCase().includes(q)));
+    const rows = []; let unlisted = 0, belowAll = 0;
     for (const p of cek) {
       let acuan;
       // opt.all: semua barang ditampilkan; acuan null = tidak ada acuan (di luar daftar / angka kosong)
       if (src === 'daftar') { const v = list[keyOf(p.code)] ?? list[keyOf(p.name)]; if (v != null) acuan = v; else { unlisted++; acuan = fixed; } }
       else if (src === 'angka') acuan = fixed;
       else acuan = p.minimum_stock;
-      const stok = p[basis], below = acuan != null && stok < acuan;
-      if (below || opt.all) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: below ? acuan - stok : null, below,
+      const stok = p[basis], below = acuan != null && stok < acuan; if (below) belowAll++;
+      if (show === 'all' || (show === 'kecil' ? below : acuan != null && !below)) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: below ? acuan - stok : null, below,
         status: acuan == null ? 'Tanpa acuan' : below ? 'Di bawah minimum' : 'Aman' });
     }
     // urutan: di bawah minimum paling atas, lalu aman, lalu tanpa acuan; di dalamnya per kategori & nama
     const rank = r => r.below ? 0 : r.minimum != null ? 1 : 2;
     rows.sort((a, b) => rank(a) - rank(b) || a.kategori.localeCompare(b.kategori, 'id') || a.nama.localeCompare(b.nama, 'id') || a.kode.localeCompare(b.kode, 'id'));
     rows.forEach((r, i) => { r.no = i + 1; });
-    return { rows, below: rows.filter(r => r.below).length, all: !!opt.all, fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
+    return { rows, below: rows.filter(r => r.below).length, belowAll, show, all: show !== 'kecil', fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
   }
   const fx = n => n.toLocaleString('id-ID');
   const acuanText = R => (R.src === 'daftar' ? `Stok minimum dari daftar (${fx(R.listN)} barang)` + (R.fixed != null ? `, barang lain ${fx(R.fixed)}` : '')
       : R.src === 'angka' ? (R.fixed != null ? `Stok minimum ${fx(R.fixed)} untuk semua barang` : 'Stok minimum belum diisi')
       : 'Stok minimum sesuai data produk Zahir')
-    + ' · dasar ' + (R.basis === 'available' ? 'stok tersedia' : 'stok fisik');
+;
   return { fromApi, build, acuanText, parseList, parseNum };
 });
