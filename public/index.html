@@ -353,6 +353,7 @@ table.gl.sr tr.sb td{height:20px}
   table.gl.valas tr.head th:first-child{z-index:2}
 }
 @media print{.top,.panel,.actions,.more,.crumb{display:none!important}.page{padding:0;max-width:none}.paper{border:0;padding:0;overflow:visible}table.gl{font-size:9.5px}table.gl tr.title td{break-after:avoid}body{background:#fff}}
+table.gl tr.smlow td{background:#fdecea!important}
 </style>
 </head>
 <body>
@@ -1771,7 +1772,7 @@ function renderStock(rows,d1,d2){
   const R=StokMin.build(rows,opt); const L=R.rows;
   $('#rCo').textContent=st.company?.name||''; const TTL=R.all?'LAPORAN STOK PRODUK TERHADAP STOK MINIMUM':'LAPORAN PRODUK DI BAWAH STOK MINIMUM'; $('#rTitle').textContent=TTL;
   $('#rPer').innerHTML=`Per Tanggal : ${esc(fmtDate(d2))}<div>${esc(StokMin.acuanText(R))}</div>`; filterSummary();
-  const intOnly=L.every(r=>[r.stok,r.minimum,r.kurang].every(v=>v==null||Number.isInteger(v))), qf=v=>v==null?'-':nfmt(intOnly?0:2).format(v);
+  const intOnly=L.every(r=>[r.stok,r.minimum,r.kurang].every(v=>v==null||Number.isInteger(v))), qf=v=>v==null?'-':nfmt(Number.isInteger(v)?0:2).format(v);   // per angka: bulat tanpa desimal
   const cols=['no','kategori','kode','nama','satuan','stok','minimum','kurang',...(R.all?['status']:[])];
   const labels={no:'No',kategori:'Kategori',kode:'Kode',nama:'Nama Produk',satuan:'Satuan',stok:R.basis==='available'?'Stok Tersedia':'Stok',minimum:'Stok Minimum',kurang:'Kekurangan',status:'Status'};
   const numeric=new Set(['stok','minimum','kurang']);
@@ -1786,7 +1787,7 @@ function renderStock(rows,d1,d2){
   const unl=R.src==='daftar'&&LS&&R.unlisted?` · ${R.unlisted.toLocaleString('id-ID')} barang tidak ada di daftar${R.fixed!=null?' (memakai angka '+R.fixed.toLocaleString('id-ID')+')':R.all?' (tanpa acuan)':' (dilewati)'}`:'';
   $('#rBody').innerHTML=bar+(why?`<div class="empty">${esc(why)}</div>`:L.length?`<table class="gl"><colgroup><col style="width:50px"><col style="width:17%"><col style="width:15%"><col><col style="width:80px"><col style="width:120px"><col style="width:120px"><col style="width:120px">${R.all?'<col style="width:140px">':''}</colgroup>
     <thead><tr>${cols.map(c=>`<th class="${numeric.has(c)||c==='no'?'r':''}">${esc(labels[c])}</th>`).join('')}</tr></thead>
-    <tbody>${L.map(r=>`<tr class="trx"${R.all&&r.below?' style="background:#fdecea"':''}><td class="r">${r.no}</td><td>${esc(r.kategori)}</td><td class="nw">${esc(r.kode)}</td><td>${esc(r.nama)}</td><td>${esc(r.satuan)}</td><td class="r nw"${r.stok<0?' style="color:#c0392b"':''}>${qf(r.stok)}</td><td class="r nw">${qf(r.minimum)}</td><td class="r nw"><b>${r.kurang==null?'':qf(r.kurang)}</b></td>${R.all?`<td class="nw"${r.below?' style="color:#c0392b;font-weight:600"':''}>${esc(r.status)}</td>`:''}</tr>`).join('')}</tbody></table>
+    <tbody>${L.map(r=>`<tr class="trx${R.all&&r.below?' smlow':''}"><td class="r">${r.no}</td><td>${esc(r.kategori)}</td><td class="nw">${esc(r.kode)}</td><td>${esc(r.nama)}</td><td>${esc(r.satuan)}</td><td class="r nw"${r.stok<0?' style="color:#c0392b"':''}>${qf(r.stok)}</td><td class="r nw">${qf(r.minimum)}</td><td class="r nw"><b>${r.kurang==null?'':qf(r.kurang)}</b></td>${R.all?`<td class="nw"${r.below?' style="color:#c0392b;font-weight:600"':''}>${esc(r.status)}</td>`:''}</tr>`).join('')}</tbody></table>
     <div class="prev" style="margin-top:8px">${esc(foot+unl)}</div>`
     :`<div class="empty">Tidak ada produk di bawah stok minimum (${esc(R.checked.toLocaleString('id-ID'))} produk persediaan diperiksa${esc(unl)}).</div>`);
   $('#smAll').onchange=()=>{ st.smAll=$('#smAll').checked; renderStock(rows,d1,d2); };
