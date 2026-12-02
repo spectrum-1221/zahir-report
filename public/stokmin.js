@@ -77,7 +77,9 @@
       if (below || opt.all) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: below ? acuan - stok : null, below,
         status: acuan == null ? 'Tanpa acuan' : below ? 'Di bawah minimum' : 'Aman' });
     }
-    rows.sort((a, b) => a.kategori.localeCompare(b.kategori, 'id') || a.nama.localeCompare(b.nama, 'id') || a.kode.localeCompare(b.kode, 'id'));
+    // urutan: di bawah minimum paling atas, lalu aman, lalu tanpa acuan; di dalamnya per kategori & nama
+    const rank = r => r.below ? 0 : r.minimum != null ? 1 : 2;
+    rows.sort((a, b) => rank(a) - rank(b) || a.kategori.localeCompare(b.kategori, 'id') || a.nama.localeCompare(b.nama, 'id') || a.kode.localeCompare(b.kode, 'id'));
     rows.forEach((r, i) => { r.no = i + 1; });
     return { rows, below: rows.filter(r => r.below).length, all: !!opt.all, fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
   }
