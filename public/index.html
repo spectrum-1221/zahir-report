@@ -652,7 +652,7 @@ const CATALOG = [
     { id:'stok_min', title:'Produk di Bawah Stok Minimum', mode:'stock',
       filters:[{preset:'date',asof:true,label:'Per Tanggal'},
         {type:'choice',key:'src',opt:true,label:'Acuan stok minimum',options:[['daftar','Daftar stok minimum (upload Excel/CSV)'],['angka','Satu angka untuk semua barang'],['produk','Stok minimum di data produk Zahir']]},
-        {type:'number',key:'min',opt:true,label:'Stok minimum (angka)',ph:'untuk semua barang / barang di luar daftar'},
+        {type:'number',key:'min',opt:true,label:'Stok minimum (angka)',ph:'angka stok minimum untuk semua barang',enableIf:{key:'src',value:'angka'}},
         {type:'combo',key:'cat',opt:true,label:'Kelompok Produk',cats:true},
         {type:'choice',key:'show',opt:true,label:'Menampilkan Produk',options:[['kecil','Lebih Kecil dari Stok Minimum'],['besar','Lebih Besar dari Stok Minimum'],['all','All']]},
         {type:'text',key:'q',opt:true,label:'Cari produk (kode / nama)'}] },
@@ -1312,9 +1312,9 @@ async function buildFilterPanel(r){
         FV[f.key]={type:'opt',get:()=>sel?sel.name:'',text:()=>sel?sel.name:''};
         if(f.cats) smCats.loadApi(); continue; }
       if(f.type==='choice'){ wrap.innerHTML=`<label>${esc(f.label)}</label><select id="${id}">${f.options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`; g.appendChild(wrap);
-        FV[f.key]={type:'opt',get:()=>$('#'+id).value,text:()=>$('#'+id).selectedIndex>0?$('#'+id).selectedOptions[0].textContent:''}; }
+        FV[f.key]={type:'opt',get:()=>$('#'+id).value,text:()=>$('#'+id).selectedIndex>0?$('#'+id).selectedOptions[0].textContent:'',el:'#'+id}; }
       else { wrap.innerHTML=`<label>${esc(f.label)}</label><input id="${id}"${f.type==='number'?' inputmode="decimal"':''} placeholder="${esc(f.ph||'kosong = semua')}" autocomplete="off">`; g.appendChild(wrap);
-        FV[f.key]={type:'opt',get:()=>$('#'+id).value.trim(),text:()=>$('#'+id).value.trim()}; }
+        FV[f.key]={type:'opt',get:()=>$('#'+id).disabled?'':$('#'+id).value.trim(),text:()=>$('#'+id).disabled?'':$('#'+id).value.trim(),el:'#'+id}; }
       continue; }
     if(f.type==='date'&&f.ar){   // seperti filter Umur Piutang Zahir: satu tanggal (semua piutang belum lunas s/d tanggal itu) atau, bila dicentang, rentang tanggal faktur
       wrap.className='c2'; wrap.innerHTML=`<label class="pk" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-weight:500"><input type="checkbox" id="${id}x" style="width:auto;margin:0"> Filter tanggal faktur secara spesifik</label>
@@ -1369,6 +1369,10 @@ async function buildFilterPanel(r){
       FV[f.key]={type:'multi',get:()=>sel.map(x=>x.id),text:()=>sel.map(x=>(x.code+' '+x.name).trim()).join(', ')}; if(f.apply==='local') FV[f.key].local=()=>sel.length?{col:f.col||f.key,type:'multi',values:sel.map(x=>({id:x.id,code:x.code,name:x.name}))}:null;
     }
   }
+  // filter yang hanya aktif bila filter lain bernilai tertentu (mis. Stok minimum (angka) hanya untuk acuan "Satu angka untuk semua barang")
+  for(const f of defs) if(f.enableIf&&FV[f.key]?.el&&FV[f.enableIf.key]?.el){ const dep=$(FV[f.enableIf.key].el), me=$(FV[f.key].el);
+    const sync=()=>{ const on=dep.value===f.enableIf.value; me.disabled=!on; me.parentElement.style.opacity=on?'':'.5'; };
+    dep.addEventListener('change',sync); sync(); }
 }
 /* nilai filter -> {date:{d1,d2}|null, base:{param:value}, combos:[{param:value},...]} */
 function collectFilters(){
