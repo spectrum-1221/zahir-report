@@ -79,27 +79,59 @@
   }
 
   // Laporan Arus Kas — metode tidak langsung dimulai dari laba (rugi) operasi (PSAK 118 / amandemen PSAK 207)
+  // periode pembanding "sebelumnya": rentang bulan penuh → jumlah bulan yang sama tepat sebelumnya (Okt → Sep); selain itu jumlah hari yang sama
+  const iso = t => t.toISOString().slice(0, 10), D = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(s)); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };
+  const isMonthEnd = t => new Date(t.getTime() + 864e5).getUTCDate() === 1;
+  function prevPeriod(d1, d2) {
+    const a = D(d1), b = D(d2); if (!a || !b) return null;
+    if (a.getUTCDate() === 1 && isMonthEnd(b)) {
+      const n = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
+      return { d1: iso(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - n, 1))), d2: iso(new Date(a.getTime() - 864e5)), months: n };
+    }
+    const len = Math.round((b - a) / 864e5); const e = new Date(a.getTime() - 864e5);
+    return { d1: iso(new Date(e.getTime() - len * 864e5)), d2: iso(e), months: 0 };
+  }
+  const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const tgl = s => { const t = D(s); return t ? `${t.getUTCDate()} ${BLN[t.getUTCMonth()]} ${t.getUTCFullYear()}` : str(s); };
+  const perLabel = (d1, d2) => { const a = D(d1), b = D(d2); return a && b && a.getUTCDate() === 1 && isMonthEnd(b) ? tgl(d2) : `${tgl(d1)} s/d ${tgl(d2)}`; };
+
+  // Laporan arus kas (format: penerimaan pelanggan / pajak / beban operasional / dividen; investasi per jenis aset & akun; pendanaan per akun)
+  // pembanding: c.cmp === 'tahun' → kolom tahun lalu dari query yang sama; selain itu baris periode sebelumnya (__q 'p') dari pengambilan kedua
   function arusKas(rows, c) {
-    rows = keep(rows, c, r => num(r.section_urut) >= 9 || nz(r));
+    const usePrev = c.cmp !== 'tahun' && rows.some(r => r.__q === 'p');
+    if (usePrev) {
+      const key = r => [r.section_urut, r.blok_urut, r.uraian, r.akun_kode, r.tetap].join('|');
+      const cur = rows.filter(r => r.__q !== 'p'), pv = rows.filter(r => r.__q === 'p'), m = new Map(), seen = new Set();
+      for (const r of pv) m.set(key(r), r);
+      const pk = pv.find(r => r.kas_akhir_ini != null) || {};
+      const fix = (r, a, b) => ({ ...r, nilai_ini: a, nilai_lalu: b, kas_akhir_lalu: pk.kas_akhir_ini });
+      const merged = cur.map(r => { const k = key(r), q = m.get(k); seen.add(k); return fix(r, num(r.nilai_ini), q ? num(q.nilai_ini) : 0); });
+      for (const r of pv) if (!seen.has(key(r))) merged.push(fix(r, 0, num(r.nilai_ini)));
+      const o = r => [num(r.section_urut), num(r.blok_urut)];
+      const sk = r => str(r.uraian === r.akun_nama ? r.akun_kode : r.uraian);   // akun investasi/pendanaan urut kode akun (sama dengan ORDER BY query)
+      rows = merged.map((r, i) => [r, i]).sort((x, y) => { const a = o(x[0]), b = o(y[0]); return a[0] - b[0] || a[1] - b[1] || sk(x[0]).localeCompare(sk(y[0])) || x[1] - y[1]; }).map(x => x[0]);
+    } else rows = rows.filter(r => r.__q !== 'p');
+    rows = keep(rows, c, r => num(r.section_urut) >= 9 || r.tetap === 'Y' || nz(r));
     const out = []; const kas = rows.find(r => r.kas_akhir_ini != null) || {};
     const data = rows.filter(r => num(r.section_urut) < 9);
+    const TOT = { 1: 'Kas Neto dari Aktivitas Operasi', 2: 'Kas Bersih Digunakan Untuk Aktivitas Investasi', 3: 'Kas Bersih Digunakan Untuk Aktivitas Pendanaan' };
     for (const s of groups(data, r => str(r.section))) {
       out.push({ t: 'h1', lvl: 0, label: s.k });
-      for (const b of groups(s.rows, r => str(r.blok))) {
-        if (b.k) out.push({ t: 'h2', lvl: 1, label: b.k });
-        const lv = b.k ? 2 : 1;
-        for (const u of groups(b.rows, r => str(r.uraian))) {
-          out.push({ t: 'item', lvl: lv, label: u.k, vals: two(u.rows), b: c.detail });
-          if (c.detail) for (const r of u.rows) out.push(acc(r, lv + 1));
-        }
+      for (const u of groups(s.rows, r => str(r.uraian))) {
+        const accs = u.rows.filter(r => r.akun_kode && str(r.akun_nama) !== u.k);
+        out.push({ t: 'item', lvl: 1, label: u.k, vals: two(u.rows), b: c.detail && accs.length > 0 });
+        if (c.detail) for (const r of accs) out.push(acc(r, 2));
       }
-      out.push({ t: 'sub0', lvl: 0, label: 'Kas Bersih dari (untuk) ' + s.k.replace(/^ARUS KAS DARI /, '').toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase()), vals: two(s.rows) }, { t: 'blank' });
+      out.push({ t: 'sub0', lvl: 0, label: TOT[num(s.r.section_urut)] || 'Kas Bersih', vals: two(s.rows) }, { t: 'blank' });
     }
     const net = two(data), akhir = [num(kas.kas_akhir_ini), num(kas.kas_akhir_lalu)];
-    out.push({ t: 'tot', lvl: 0, label: 'Kenaikan (Penurunan) Bersih Kas dan Setara Kas', vals: net },
-      { t: 'item', lvl: 0, label: 'Kas dan Setara Kas Awal Periode', vals: akhir.map((x, i) => Math.round((x - net[i]) * 100) / 100 || 0), b: true },
-      { t: 'gt', lvl: 0, label: 'Kas dan Setara Kas Akhir Periode', vals: akhir });
-    return { cols: colsRange(c), rows: out };
+    const bulan = (() => { const a = D(c.d1), b = D(c.d2); return a && b && a.getUTCDate() === 1 && isMonthEnd(b) && a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear(); })();
+    out.push({ t: 'tot', lvl: 0, label: 'Kenaikan (Penurunan) Bersih Kas Dan Setara Kas', vals: net }, { t: 'blank' },
+      { t: 'item', lvl: 0, label: bulan ? 'Kas Dan Setara Kas Awal Bulan' : 'Kas Dan Setara Kas Awal Periode', vals: akhir.map((x, i) => Math.round((x - net[i]) * 100) / 100 || 0), b: true }, { t: 'blank' },
+      { t: 'gt', lvl: 0, label: bulan ? 'KAS DAN SETARA KAS AKHIR BULAN LAPORAN' : 'KAS DAN SETARA KAS AKHIR PERIODE LAPORAN', vals: akhir });
+    const pp = prevPeriod(c.d1, c.d2);
+    const cols = usePrev && pp ? COLS(perLabel(c.d1, c.d2), perLabel(pp.d1, pp.d2)) : COLS(perLabel(c.d1, c.d2), perLabel(prev(c.d1), prev(c.d2)));
+    return { cols, rows: out };
   }
 
   // Catalan atas Laporan Keuangan: rincian akun per pos neraca & laba rugi + analisis beban berdasarkan sifat (wajib bila beban disajikan per fungsi)
@@ -150,9 +182,9 @@
     neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true },
     lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true },
     ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
-    arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', per: 'range', cls: 'p118', toggle: true, zero: true },
+    arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true },
     calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
   };
   if (P109 && P109.KINDS) Object.assign(P109.KINDS, KINDS);
-  return { KINDS, prev };
+  return { KINDS, prev, prevPeriod };
 });

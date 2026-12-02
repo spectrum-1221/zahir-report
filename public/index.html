@@ -1516,6 +1516,10 @@ async function runReport({force=false}={}){
       rows=[]; const specs=r.cqs||[{cq:r.cq}];
       const dateOf=sp=>!useDate?{}:(F.date.asof||sp.asof)?{'date.$lte':d2}:{[(r.rangeKey||'date')+'.$gte']:d1,'date.$lte':d2};
       const jobs=[]; for(const sp of specs) for(const c of F.combos) jobs.push([sp,{...F.base,...c,...dateOf(sp)}]); T.total=jobs.length; let cur='';
+      // pembanding "periode sebelumnya" (mis. arus kas: bulan lalu): custom query yang sama dijalankan lagi untuk rentang sebelumnya, barisnya ditandai __q='p'
+      const KP=Psak109.KINDS[r.kind]; const pp=KP?.cmp&&useDate&&window.Psak118?Psak118.prevPeriod(d1,d2):null;
+      if(pp) for(const sp of specs) for(const c of F.combos) jobs.push([{...sp,tag:'p'},{...F.base,...c,[(r.rangeKey||'date')+'.$gte']:pp.d1,'date.$lte':pp.d2}]);
+      T.total=jobs.length;
       try{ for(const [sp,p] of jobs){ cur=sp.cq; await fetchChunk(p,n=>T.rows(n),sp.cq,null,x=>{ if(sp.tag) x.__q=sp.tag; rows.push(x); }); T.done(); } }
       catch(err){ if(/not found|tidak ditemukan|404|custom query/i.test(err.message)) throw new Error(err.message+' — custom query '+cur+' belum terpasang di database ini. Kembali ke daftar laporan lalu klik "Periksa custom query bawaan".'); throw err; }
     }
@@ -1956,14 +1960,14 @@ function pkShowReport(){
 }
 
 /* ---------- PSAK 109: laporan dari custom query PSAK 109 (susunan grup & total di public/psak109.js) ---------- */
-const psakNum=v=>v==null||v===''?'':nfmt(2).format(+v);
+const psakNum=(v,K)=>{ if(v==null||v==='') return ''; if(!K?.rupiah) return nfmt(2).format(+v); const n=Math.round(+v); return n===0?'-':n<0?'('+nfmt(0).format(-n)+')':nfmt(0).format(n); };   // K.rupiah: rupiah penuh, minus dalam kurung, nol = '-'
 function psakPeriod(kind,d1,d2){ const per=Psak109.KINDS[kind].per; return per==='asof'?`Per Tanggal : ${fmtDate(d2)}`:per==='all'?'Disajikan secara kumulatif - seluruh periode':`Periode : ${fmtDate(d1)} s/d ${fmtDate(d2)}`; }
 async function renderPsak(rows,d1,d2){
-  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero)});
+  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:st.psakCmp||'prev'});
   let fk=x=>x; try{ fk=tbRowOpts(await tbAccounts()).code; }catch{}
   for(const x of R.rows) if(x.kode) x.kodeF=fk(x.kode);
   st.psak={kind,R,d1,d2};
-  $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=K.title; $('#rPer').textContent=psakPeriod(kind,d1,d2);
+  $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=K.title; $('#rPer').innerHTML=(K.sub?`<div>${esc(K.sub)}</div>`:'')+esc(psakPeriod(kind,d1,d2));
   const cols=R.cols.map(c=>kind==='neraca'&&c.k==='v'?{...c,label:'Saldo'}:c); st.psak.cols=cols;
   const nc=cols.filter(c=>c.num).length;
   const val=(x,c)=>c.k==='v'?x.v:x.vals?x.vals[c.k]:undefined;
@@ -1971,12 +1975,13 @@ async function renderPsak(rows,d1,d2){
   const body=R.rows.map(x=>{
     if(x.t==='blank') return `<tr class="ps-blank"><td colspan="${cols.length}"></td></tr>`;
     if(/^h/.test(x.t)) return `<tr class="${cls(x)}"><td colspan="${cols.length}" ${pad(x)}>${esc(x.label)}</td></tr>`;
-    if(x.t==='item'&&x.kode) return `<tr class="${cls(x)}"><td class="nw kd" ${pad(x)}>${esc(x.kodeF)}</td><td>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c))}</td>`).join('')}</tr>`;
-    return `<tr class="${cls(x)}"><td colspan="2" ${pad(x)}>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c))}</td>`).join('')}</tr>`;
+    if(x.t==='item'&&x.kode) return `<tr class="${cls(x)}"><td class="nw kd" ${pad(x)}>${esc(x.kodeF)}</td><td>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
+    return `<tr class="${cls(x)}"><td colspan="2" ${pad(x)}>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
   }).join('');
-  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}</div>`:'';
+  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp?`<label class="pk">Pembanding <select id="psCmp"><option value="prev">Periode sebelumnya</option><option value="tahun"${st.psakCmp==='tahun'?' selected':''}>Periode yang sama tahun lalu</option></select></label>`:''}</div>`:'';
   $('#rBody').innerHTML=rows.length?bar+`<table class="gl ps${K.cls?' '+K.cls:''}"><colgroup><col style="width:150px"><col>${'<col style="width:170px">'.repeat(nc)}</colgroup><thead><tr>${cols.map(c=>`<th${c.num?' class="r"':''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`:'<div class="empty">Tidak ada data untuk filter ini.</div>';
   if($('#psDet')) $('#psDet').onchange=()=>{ st.psakDetail=$('#psDet').checked; if(!st.psakDetail) st.psakZero=false; renderPsak(rows,d1,d2); };
+  if($('#psCmp')) $('#psCmp').onchange=()=>{ st.psakCmp=$('#psCmp').value; renderPsak(rows,d1,d2); };
   if($('#psZero')) $('#psZero').onchange=()=>{ st.psakZero=$('#psZero').checked; if(st.psakZero) st.psakDetail=true; renderPsak(rows,d1,d2); };   // akun bersaldo nol hanya terlihat di rincian per akun
   $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print(); $('#btnXlsx').onclick=()=>psakXlsx();
 }
@@ -1985,14 +1990,14 @@ async function psakXlsx(){
   const P=st.psak; if(!P) return; ov.show('Mengekspor ke Excel',''); try{
     const ExcelJS=await loadExcelJS(); const wb=new ExcelJS.Workbook(); const K=Psak109.KINDS[P.kind]; const cols=P.cols, nums=cols.filter(c=>c.num);
     const ws=wb.addWorksheet('Laporan'); ws.columns=[{width:18},{width:52},...nums.map(()=>({width:20}))];
-    const NF='#,##0.00;-#,##0.00', BLUE='FF2E7DBE', GREEN='FF1E9E57', N=cols.length;
+    const NF=K.rupiah?'#,##0;(#,##0);"-"':'#,##0.00;-#,##0.00', BLUE='FF2E7DBE', GREEN='FF1E9E57', N=cols.length;
     const title=(t,font)=>{ const r=ws.addRow([t]); ws.mergeCells(r.number,1,r.number,N); r.getCell(1).font=font; r.getCell(1).alignment={horizontal:'center'}; };
-    title(st.company?.name||'',{bold:true,size:14}); title(K.title,{bold:true,size:12,color:{argb:BLUE}}); title(psakPeriod(P.kind,P.d1,P.d2),{size:10}); ws.addRow([]);
+    title(st.company?.name||'',{bold:true,size:14}); title(K.title,{bold:true,size:12,color:{argb:BLUE}}); if(K.sub) title(K.sub,{bold:true,size:10}); title(psakPeriod(P.kind,P.d1,P.d2),{size:10}); ws.addRow([]);
     const h=ws.addRow(cols.map(c=>c.label)); h.eachCell((c,i)=>{ c.font={bold:true,color:{argb:'FFFFFFFF'}}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}}; c.alignment={horizontal:cols[i-1].num?'right':'left'}; });
     for(const x of P.R.rows){
       if(x.t==='blank'){ ws.addRow([]); continue; }
       const head=/^h/.test(x.t), acct=x.t==='item'&&x.kode;
-      const vals=nums.map(c=>{ const v=c.k==='v'?x.v:x.vals?x.vals[c.k]:undefined; return v==null?null:Math.round(v*100)/100; });
+      const vals=nums.map(c=>{ const v=c.k==='v'?x.v:x.vals?x.vals[c.k]:undefined; return v==null?null:K.rupiah?Math.round(v):Math.round(v*100)/100; });
       const row=ws.addRow(acct?[x.kodeF,x.label,...vals]:[x.label,null,...(head?[]:vals)]);
       if(!acct) ws.mergeCells(row.number,1,row.number,2);
       row.getCell(1).alignment={indent:Math.min(15,(x.lvl||0)*2)};
