@@ -616,6 +616,7 @@ table.gl.sr tr.sb td{height:20px}
 <script src="xlsxw.js?v=__APP_VER__"></script>
 <script src="psak109.js?v=__APP_VER__"></script>
 <script src="psak118.js?v=__APP_VER__"></script>
+<script src="stokmin.js?v=__APP_VER__"></script>
 <script>
 /* ---------- katalog laporan (tambah laporan = tambah entri) ---------- */
 const CATALOG = [
@@ -643,6 +644,15 @@ const CATALOG = [
     // Tanggal "Hari ini" = semua piutang belum lunas s/d hari ini (tanpa batas tanggal faktur); rentang lain = faktur dalam rentang, sisa per tanggal akhir
     { id:'jual_pilih', title:'Penjualan per Pelanggan (pilih faktur)', mode:'pick', src:'receivable', cq:'penjualan_draft_faktur',
       filters:[{preset:'date',ar:true},{preset:'contact',label:'Pelanggan',source:'cq_customers'},'cclass','dept','proj',{preset:'sales',source:'cq_employees'},'sclass'] },
+  ]},
+  { category:'Persediaan', items:[
+    // daftar produk dari /api/v2/reports/product_list (stok per tanggal); hanya produk persediaan yang stoknya di bawah acuan stok minimum (public/stokmin.js)
+    // filter bertanda opt diterapkan di browser (tidak dikirim ke server): mengubahnya tidak perlu mengambil ulang data
+    { id:'stok_min', title:'Produk di Bawah Stok Minimum', mode:'stock',
+      filters:[{preset:'date',asof:true,label:'Per Tanggal'},
+        {type:'number',key:'min',opt:true,label:'Stok minimum',ph:'kosong = stok minimum di data produk'},
+        {type:'choice',key:'basis',opt:true,label:'Dasar stok',options:[['on_hand','Stok fisik (on hand)'],['available','Stok tersedia (available)']]},
+        {type:'text',key:'q',opt:true,label:'Cari kategori / produk'}] },
   ]},
   { category:'PSAK 109', items:[
     // laporan amil zakat dari custom query PSAK 109 (sama dengan template Jasper Zahir Online); susunan di public/psak109.js
@@ -856,7 +866,7 @@ async function buildCatalog(){
   const visible=allReports().filter(it=>reportAllowed(it.id));
   if(!visible.length){ $('#cards').innerHTML=`<div class="empty">${st.accessErr?esc(st.accessErr)+' — ':''}Belum ada laporan yang diizinkan untuk database ini. Hubungi admin Zahir Insight.</div>`; return; }
   for(const it of visible){ const k=it.category||'Lainnya'; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(it); }
-  $('#cards').innerHTML=[...groups].map(([cat,items])=>`<div class="cat"><h3>${esc(cat)}<i>▲</i></h3>${items.map(it=>`<a href="#" class="it" data-id="${it.id}"><span class="st">★</span>${esc(it.title)}${st.online||st.access||it.mode==='pick'||it.mode==='psak'?'':`<span class="ed" data-edit="${it.id}" title="Ubah desain">✎</span>`}</a>`).join('')}</div>`).join('');
+  $('#cards').innerHTML=[...groups].map(([cat,items])=>`<div class="cat"><h3>${esc(cat)}<i>▲</i></h3>${items.map(it=>`<a href="#" class="it" data-id="${it.id}"><span class="st">★</span>${esc(it.title)}${st.online||st.access||it.mode==='pick'||it.mode==='psak'||it.mode==='stock'?'':`<span class="ed" data-edit="${it.id}" title="Ubah desain">✎</span>`}</a>`).join('')}</div>`).join('');
   $('#cards').querySelectorAll('a.it').forEach(a=>a.onclick=e=>{ e.preventDefault(); if(e.target.dataset.edit){ openDesigner(e.target.dataset.edit); return; } openReport(a.dataset.id); });
 }
 async function openReport(id){
@@ -866,7 +876,7 @@ async function openReport(id){
   showPage('pgRpt'); st.shown=false; $('#status').textContent=''; $('#rCo').textContent=st.company?.name||''; $('#rPer').textContent=''; $('#rFil').innerHTML=''; $('#rBody').innerHTML=''; $('#more').classList.add('hide');
   $('#btnXlsx').disabled=$('#btnPrint').disabled=$('#btnExpand').disabled=true;
   // pilih faktur: interaktif di layar, jadi tanpa "Ekspor langsung" (server tidak tahu faktur mana yang dicentang)
-  const noDirect=r.mode==='pick'||r.mode==='psak'; $('#fOut').closest('.fout').classList.toggle('hide',noDirect); $('#btnXlsxDirect').classList.toggle('hide',noDirect);
+  const noDirect=r.mode==='pick'||r.mode==='psak'||r.mode==='stock'; $('#fOut').closest('.fout').classList.toggle('hide',noDirect); $('#btnXlsxDirect').classList.toggle('hide',noDirect);
   ov.show('Menyiapkan laporan','Memuat pilihan filter…'); ov.set(30,'');
   await buildFilterPanel(r);
   if(!st.lookupsLoaded){ await loadLookups(); st.lookupsLoaded=true; }
@@ -1289,6 +1299,12 @@ async function buildFilterPanel(r){
   const defs=filtersOf(r); FV={}; const g=$('#fGrid'); g.innerHTML='';
   for(let i=0;i<defs.length;i++){
     const f=defs[i], id='f'+i, wrap=document.createElement('div');
+    if(f.opt){   // filter di browser saja (tidak dikirim ke server Zahir): angka, pilihan, atau teks
+      if(f.type==='choice'){ wrap.innerHTML=`<label>${esc(f.label)}</label><select id="${id}">${f.options.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`; g.appendChild(wrap);
+        FV[f.key]={type:'opt',get:()=>$('#'+id).value,text:()=>$('#'+id).selectedIndex>0?$('#'+id).selectedOptions[0].textContent:''}; }
+      else { wrap.innerHTML=`<label>${esc(f.label)}</label><input id="${id}"${f.type==='number'?' inputmode="decimal"':''} placeholder="${esc(f.ph||'kosong = semua')}" autocomplete="off">`; g.appendChild(wrap);
+        FV[f.key]={type:'opt',get:()=>$('#'+id).value.trim(),text:()=>$('#'+id).value.trim()}; }
+      continue; }
     if(f.type==='date'&&f.ar){   // seperti filter Umur Piutang Zahir: satu tanggal (semua piutang belum lunas s/d tanggal itu) atau, bila dicentang, rentang tanggal faktur
       wrap.className='c2'; wrap.innerHTML=`<label class="pk" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-weight:500"><input type="checkbox" id="${id}x" style="width:auto;margin:0"> Filter tanggal faktur secara spesifik</label>
         <div id="${id}one"><label>Tanggal</label><input type="date" id="${id}d"></div>
@@ -1347,6 +1363,7 @@ async function buildFilterPanel(r){
 function collectFilters(){
   let date=null; const base={}; const multis=[]; const local=[];
   for(const [k,v] of Object.entries(FV)){
+    if(v.type==='opt') continue;   // filter di browser (dibaca penyusun laporan)
     if(v.local){ const l=v.local(); if(l) local.push(l); continue; }
     if(v.type==='date'){ date=v.get(); }
     else if(v.type==='single'){ const x=v.get(); if(x!=='') base[k]=x; }
@@ -1434,8 +1451,8 @@ async function parallel(items,limit,fn){ const out=new Array(items.length); let 
 // Paket permintaan laporan (dipakai preview di browser dan ekspor langsung di server)
 function reportRequest(){
   const F=collectFilters(); const r=st.report;
-  const mode=r.custom?r.mode:(r.mode==='raw'?'ledger':(r.mode==='tb'||r.mode==='journal'||r.mode==='pick'||r.mode==='psak')?r.mode:'legacy');
-  return { F, mode, monthly: mode==='tb'||mode==='pick'||mode==='psak'?false:mode==='journal'||mode==='ledger'||mode==='legacy'||r.fetch==='monthly'||r.fetch==='monthly_sum', summarize: mode==='table'&&r.fetch==='monthly_sum',
+  const mode=r.custom?r.mode:(r.mode==='raw'?'ledger':(r.mode==='tb'||r.mode==='journal'||r.mode==='pick'||r.mode==='psak'||r.mode==='stock')?r.mode:'legacy');
+  return { F, mode, monthly: mode==='tb'||mode==='pick'||mode==='psak'||mode==='stock'?false:mode==='journal'||mode==='ledger'||mode==='legacy'||r.fetch==='monthly'||r.fetch==='monthly_sum', summarize: mode==='table'&&r.fetch==='monthly_sum',
     // custom query buku besar "jadi" sebagai cadangan bila bb_trx tidak ada di database ini (laporan bawaan, termasuk yang sudah diubah desainnya)
     report:{ id:r.id, title:r.title, custom:!!r.custom, mode, cur:r.cur||null, cq:r.cq, cqTrx:r.cqTrx, cqSaldo:r.cqSaldo, crosstab:r.crosstab, cols:r.cols, fetch:r.fetch, totRow:r.totRow, groupBy:r.groupBy||[], groupSub:r.groupSub, groupHide:r.groupHide, labKode:r.labKode, labAkun:r.labAkun,
       legacyCq: mode==='ledger' ? (r.custom ? (builtinReports().find(b=>b.id===r.id)?.cq||null) : r.cq) : null } };
@@ -1443,7 +1460,7 @@ function reportRequest(){
 $('#btnRun').onclick=()=>runReport({force:true});   // ⟳ = ambil ulang dari server, abaikan cache
 function renderMode(mode,rows,d1,d2){
   if(mode==='journal') renderJournal(rows,d1,d2); else if(mode==='tb') renderTB(rows,d1,d2); else if(mode==='crosstab') renderCrosstab(rows,d1,d2);
-  else if(mode==='table') renderTable(rows,d1,d2); else if(mode==='pick') renderPick(rows,d1,d2); else if(mode==='psak') renderPsak(rows,d1,d2).catch(err=>{ $('#status').textContent='Gagal menyusun laporan: '+err.message; }); else render(rows,d1,d2);
+  else if(mode==='table') renderTable(rows,d1,d2); else if(mode==='pick') renderPick(rows,d1,d2); else if(mode==='stock') renderStock(rows,d1,d2); else if(mode==='psak') renderPsak(rows,d1,d2).catch(err=>{ $('#status').textContent='Gagal menyusun laporan: '+err.message; }); else render(rows,d1,d2);
 }
 async function runReport({force=false}={}){
   const {F,mode,monthly,summarize,report}=reportRequest(); const useDate=!!F.date; const d1=F.date?.d1||'', d2=F.date?.d2||'';
@@ -1528,6 +1545,15 @@ async function runReport({force=false}={}){
       T.total=jobs.length;
       try{ for(const [sp,p] of jobs){ cur=sp.cq; await fetchChunk(p,n=>T.rows(n),sp.cq,null,x=>{ if(sp.tag) x.__q=sp.tag; rows.push(x); }); T.done(); } }
       catch(err){ if(/not found|tidak ditemukan|404|custom query/i.test(err.message)) throw new Error(err.message+' — custom query '+cur+' belum terpasang di database ini. Kembali ke daftar laporan lalu klik "Periksa custom query bawaan".'); throw err; }
+    }
+    if(mode==='stock'){
+      // /api/v2/reports/product_list per tanggal (stok nol ikut diambil: stok 0 bisa di bawah minimum); halaman 2.. diambil paralel
+      const PER=200; const qs=p=>new URLSearchParams({date:d2,is_include_zero_balance:'true','product[is_active]':'true',page:p,per_page:PER}).toString();
+      const first=await zgetRetry('/api/v2/reports/product_list?'+qs(1)); const pages=Math.max(1,+first.page_context?.total_pages||1); T.total=pages;
+      const res=[listOf(first)]; T.rows(res[0].length); T.done(); let next=2;
+      const worker=async()=>{ while(next<=pages){ const p=next++; const l=listOf(await zgetRetry('/api/v2/reports/product_list?'+qs(p))); res[p-1]=l; T.rows(l.length); T.done(); } };
+      await Promise.all(Array.from({length:Math.min(4,pages-1)},worker));
+      rows=res.flat().filter(Boolean).map(StokMin.fromApi);
     }
     if(mode==='pick'&&r.src==='receivable'){
       // faktur approved: receivable_summary per tanggal akhir (sisa sudah dikurangi cicilan & retur); yang lunas dibuang
@@ -1735,6 +1761,27 @@ function tableTotalRow(rows,cols,numeric,groupBy){
     for(const c of sumCols) t[c]=0; for(const list of groups.values()){ const x=totalOf(list,sumCols); for(const c of sumCols) t[c]+=x[c]; } }
   else Object.assign(t,totalOf(rows,sumCols));
   const first=cols.find(c=>!sumCols.includes(c)); if(first) t[first]='Total'; return t;
+}
+// Produk di Bawah Stok Minimum: rows = semua produk (StokMin.fromApi); filter opt (acuan, dasar stok, cari) diterapkan di sini
+function renderStock(rows,d1,d2){
+  $('#pgRpt').classList.remove('wide');
+  const opt={}; for(const [k,v] of Object.entries(FV)) if(v.type==='opt') opt[k]=v.get();
+  const R=StokMin.build(rows,opt); const L=R.rows;
+  $('#rCo').textContent=st.company?.name||''; $('#rTitle').textContent='LAPORAN PRODUK DI BAWAH STOK MINIMUM';
+  $('#rPer').innerHTML=`Per Tanggal : ${esc(fmtDate(d2))}<div>${esc(StokMin.acuanText(R))}</div>`; filterSummary();
+  const intOnly=L.every(r=>[r.stok,r.minimum,r.kurang].every(Number.isInteger)), qf=v=>nfmt(intOnly?0:2).format(v);
+  const cols=['no','kategori','kode','nama','satuan','stok','minimum','kurang'];
+  const labels={no:'No',kategori:'Kategori',kode:'Kode',nama:'Nama Produk',satuan:'Satuan',stok:R.basis==='available'?'Stok Tersedia':'Stok',minimum:'Stok Minimum',kurang:'Kekurangan'};
+  const numeric=new Set(['stok','minimum','kurang']);
+  const foot=`${L.length.toLocaleString('id-ID')} produk di bawah stok minimum dari ${R.checked.toLocaleString('id-ID')} produk persediaan${R.checked!==R.total?` (hasil pencarian; total ${R.total.toLocaleString('id-ID')})`:''}`;
+  $('#rBody').innerHTML=L.length?`<table class="gl"><colgroup><col style="width:50px"><col style="width:17%"><col style="width:15%"><col><col style="width:80px"><col style="width:120px"><col style="width:120px"><col style="width:120px"></colgroup>
+    <thead><tr>${cols.map(c=>`<th class="${numeric.has(c)||c==='no'?'r':''}">${esc(labels[c])}</th>`).join('')}</tr></thead>
+    <tbody>${L.map(r=>`<tr class="trx"><td class="r">${r.no}</td><td>${esc(r.kategori)}</td><td class="nw">${esc(r.kode)}</td><td>${esc(r.nama)}</td><td>${esc(r.satuan)}</td><td class="r nw"${r.stok<0?' style="color:#c0392b"':''}>${qf(r.stok)}</td><td class="r nw">${qf(r.minimum)}</td><td class="r nw"><b>${qf(r.kurang)}</b></td></tr>`).join('')}</tbody></table>
+    <div class="prev" style="margin-top:8px">${esc(foot)}</div>`
+    :`<div class="empty">Tidak ada produk di bawah stok minimum (${esc(R.checked.toLocaleString('id-ID'))} produk persediaan diperiksa).</div>`;
+  $('#btnXlsx').disabled=$('#btnPrint').disabled=!L.length; $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print();
+  const dec=Object.fromEntries([...numeric].map(c=>[c,intOnly?0:2]));
+  $('#btnXlsx').onclick=()=>exportXlsx({ rows:L, cols, labels, numeric, kind:'table', dec, period:`Per Tanggal : ${fmtDate(d2)}`, sub:'LAPORAN PRODUK DI BAWAH STOK MINIMUM', note:StokMin.acuanText(R), fileName:`StokMinimum_${d2}.xlsx` });
 }
 function renderTable(rows,d1,d2){
   $('#pgRpt').classList.remove('wide');
