@@ -69,15 +69,17 @@
     const rows = []; let unlisted = 0;
     for (const p of cek) {
       let acuan;
-      if (src === 'daftar') { const v = list[keyOf(p.code)] ?? list[keyOf(p.name)]; if (v != null) acuan = v; else { unlisted++; if (fixed == null) continue; acuan = fixed; } }
-      else if (src === 'angka') { if (fixed == null) continue; acuan = fixed; }
+      // opt.all: semua barang ditampilkan; acuan null = tidak ada acuan (di luar daftar / angka kosong)
+      if (src === 'daftar') { const v = list[keyOf(p.code)] ?? list[keyOf(p.name)]; if (v != null) acuan = v; else { unlisted++; acuan = fixed; } }
+      else if (src === 'angka') acuan = fixed;
       else acuan = p.minimum_stock;
-      const stok = p[basis];
-      if (stok < acuan) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: acuan - stok });
+      const stok = p[basis], below = acuan != null && stok < acuan;
+      if (below || opt.all) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: below ? acuan - stok : null, below,
+        status: acuan == null ? 'Tanpa acuan' : below ? 'Di bawah minimum' : 'Aman' });
     }
     rows.sort((a, b) => a.kategori.localeCompare(b.kategori, 'id') || a.nama.localeCompare(b.nama, 'id') || a.kode.localeCompare(b.kode, 'id'));
     rows.forEach((r, i) => { r.no = i + 1; });
-    return { rows, fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
+    return { rows, below: rows.filter(r => r.below).length, all: !!opt.all, fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
   }
   const fx = n => n.toLocaleString('id-ID');
   const acuanText = R => (R.src === 'daftar' ? `Stok minimum dari daftar (${fx(R.listN)} barang)` + (R.fixed != null ? `, barang lain ${fx(R.fixed)}` : '')
