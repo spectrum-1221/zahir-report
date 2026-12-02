@@ -80,7 +80,7 @@ app.post('/quit', (req, res) => {
   const ip = req.socket.remoteAddress || ''; if (!IS_PKG || !/^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(ip)) return res.status(403).json({ error: 'tidak diizinkan' });
   res.json({ ok: true }); setTimeout(() => process.exit(0), 300);
 });
-app.get('/version', (req, res) => res.json({ version: APP_VERSION, build: BUILD_ID, scope: REPORT_SCOPE, pkg: !!process.pkg && process.env.ZI_DESKTOP !== '1', desktop: process.env.ZI_DESKTOP === '1', online: IS_VERCEL, perPage: IS_VERCEL ? 2500 : 10000, usdCurrencyId: USD_CURRENCY_ID }));
+app.get('/version', (req, res) => res.set('Cache-Control', 'no-store').json({ version: APP_VERSION, build: BUILD_ID, scope: REPORT_SCOPE, pkg: !!process.pkg && process.env.ZI_DESKTOP !== '1', desktop: process.env.ZI_DESKTOP === '1', online: IS_VERCEL, perPage: IS_VERCEL ? 2500 : 10000, usdCurrencyId: USD_CURRENCY_ID }));
 // pustaka ExcelJS untuk browser (versi online membuat file Excel di browser)
 app.get('/vendor/exceljs.min.js', (req, res) => { res.setHeader('Cache-Control', 'public, max-age=86400'); res.sendFile(require.resolve('exceljs/dist/exceljs.min.js')); });
 app.get('/auth/pubkey', (req, res) => res.json({ jwk: PUB_JWK }));   // null = kirim kredensial lewat header Basic (HTTPS)
