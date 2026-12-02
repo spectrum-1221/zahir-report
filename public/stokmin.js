@@ -23,25 +23,66 @@
     };
   }
 
-  // opt: { min: '' | angka (acuan untuk semua produk), basis: 'on_hand' | 'available', q: teks pencarian kategori/kode/nama }
+  // angka gaya Indonesia/Excel: "1.500" / "1,5" / "1500.25" / 1500
+  function parseNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    let t = str(v).trim().replace(/\s/g, ''); if (!t) return null;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');      // 1.500 / 1.500,5
+    else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');                    // 1,500 / 1,500.5
+    else t = t.replace(',', '.');
+    const n = Number(t); return isFinite(n) ? n : null;
+  }
+  const keyOf = v => str(v).trim().toLowerCase();
+  // daftar stok minimum dari Excel/CSV (array baris → array sel). Kolom dikenali dari judul (kode/code/sku + min);
+  // tanpa judul: kolom pertama = kode, kolom angka terakhir = stok minimum. Hasil: { map: {kode_kecil: angka}, n, skipped }
+  function parseList(table) {
+    const rows = (table || []).filter(r => r && r.some(c => str(c).trim() !== ''));
+    let ik = 0, im = -1, start = 0;
+    const h = (rows[0] || []).map(c => keyOf(c));
+    const fk = h.findIndex(c => /^(kode|code|sku|kode ?barang|kode ?produk|item ?code|no\.? ?barang)/.test(c));
+    const fm = h.findIndex(c => /min/.test(c));
+    if (fk >= 0 && fm >= 0) { ik = fk; im = fm; start = 1; }
+    const map = {}; let skipped = 0;
+    for (let i = start; i < rows.length; i++) {
+      const r = rows[i]; let m = im;
+      if (m < 0) { for (let j = r.length - 1; j > 0; j--) if (parseNum(r[j]) != null) { m = j; break; } }
+      const k = keyOf(r[ik]), v = m >= 0 ? parseNum(r[m]) : null;
+      if (!k || v == null) { if (i > 0 || start === 0) skipped++; continue; }
+      map[k] = v;
+    }
+    return { map, n: Object.keys(map).length, skipped };
+  }
+
+  // opt: { src: 'daftar' | 'angka' | 'produk', list: {kode_kecil: angka} (daftar upload), min: '' | angka,
+  //        basis: 'on_hand' | 'available', q: teks pencarian kategori/kode/nama }
+  // src 'daftar': acuan dari daftar (cocok per kode, lalu per nama); barang yang tidak ada di daftar memakai angka 'min' bila diisi, selain itu dilewati
+  // src 'angka' : angka 'min' untuk semua barang;  src 'produk': minimum_stock di data produk Zahir
   function build(products, opt) {
     opt = opt || {};
-    const minTxt = str(opt.min).trim().replace(/\./g, '').replace(',', '.');
-    const fixed = minTxt !== '' && isFinite(Number(minTxt)) ? Number(minTxt) : null;
+    const fixed = parseNum(opt.min);
+    const src = opt.src === 'angka' || opt.src === 'produk' ? opt.src : (opt.list ? 'daftar' : (fixed != null ? 'angka' : 'produk'));
+    const list = opt.list || {};
     const basis = opt.basis === 'available' ? 'available' : 'on_hand';
     const q = str(opt.q).trim().toLowerCase();
     const inv = products.filter(p => p.inv && p.active);
     const cek = q ? inv.filter(p => (p.category + ' ' + p.code + ' ' + p.name).toLowerCase().includes(q)) : inv;
-    const rows = [];
+    const rows = []; let unlisted = 0;
     for (const p of cek) {
-      const acuan = fixed != null ? fixed : p.minimum_stock, stok = p[basis];
+      let acuan;
+      if (src === 'daftar') { const v = list[keyOf(p.code)] ?? list[keyOf(p.name)]; if (v != null) acuan = v; else { unlisted++; if (fixed == null) continue; acuan = fixed; } }
+      else if (src === 'angka') { if (fixed == null) continue; acuan = fixed; }
+      else acuan = p.minimum_stock;
+      const stok = p[basis];
       if (stok < acuan) rows.push({ kategori: p.category, kode: p.code, nama: p.name, satuan: p.unit, stok, minimum: acuan, kurang: acuan - stok });
     }
     rows.sort((a, b) => a.kategori.localeCompare(b.kategori, 'id') || a.nama.localeCompare(b.nama, 'id') || a.kode.localeCompare(b.kode, 'id'));
     rows.forEach((r, i) => { r.no = i + 1; });
-    return { rows, fixed, basis, checked: cek.length, total: inv.length };
+    return { rows, fixed, basis, src, unlisted, listN: Object.keys(list).length, checked: cek.length, total: inv.length };
   }
-  const acuanText = R => (R.fixed != null ? `Stok minimum ${R.fixed.toLocaleString('id-ID')} untuk semua produk` : 'Stok minimum sesuai data produk')
+  const fx = n => n.toLocaleString('id-ID');
+  const acuanText = R => (R.src === 'daftar' ? `Stok minimum dari daftar (${fx(R.listN)} barang)` + (R.fixed != null ? `, barang lain ${fx(R.fixed)}` : '')
+      : R.src === 'angka' ? (R.fixed != null ? `Stok minimum ${fx(R.fixed)} untuk semua barang` : 'Stok minimum belum diisi')
+      : 'Stok minimum sesuai data produk Zahir')
     + ' · dasar ' + (R.basis === 'available' ? 'stok tersedia' : 'stok fisik');
-  return { fromApi, build, acuanText };
+  return { fromApi, build, acuanText, parseList, parseNum };
 });

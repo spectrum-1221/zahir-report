@@ -650,7 +650,8 @@ const CATALOG = [
     // filter bertanda opt diterapkan di browser (tidak dikirim ke server): mengubahnya tidak perlu mengambil ulang data
     { id:'stok_min', title:'Produk di Bawah Stok Minimum', mode:'stock',
       filters:[{preset:'date',asof:true,label:'Per Tanggal'},
-        {type:'number',key:'min',opt:true,label:'Stok minimum',ph:'kosong = stok minimum di data produk'},
+        {type:'choice',key:'src',opt:true,label:'Acuan stok minimum',options:[['daftar','Daftar stok minimum (upload Excel/CSV)'],['angka','Satu angka untuk semua barang'],['produk','Stok minimum di data produk Zahir']]},
+        {type:'number',key:'min',opt:true,label:'Stok minimum (angka)',ph:'untuk semua barang / barang di luar daftar'},
         {type:'choice',key:'basis',opt:true,label:'Dasar stok',options:[['on_hand','Stok fisik (on hand)'],['available','Stok tersedia (available)']]},
         {type:'text',key:'q',opt:true,label:'Cari kategori / produk'}] },
   ]},
@@ -1766,6 +1767,7 @@ function tableTotalRow(rows,cols,numeric,groupBy){
 function renderStock(rows,d1,d2){
   $('#pgRpt').classList.remove('wide');
   const opt={}; for(const [k,v] of Object.entries(FV)) if(v.type==='opt') opt[k]=v.get();
+  const LS=smList(); if((opt.src||'daftar')==='daftar') opt.list=LS?LS.map:{};
   const R=StokMin.build(rows,opt); const L=R.rows;
   $('#rCo').textContent=st.company?.name||''; $('#rTitle').textContent='LAPORAN PRODUK DI BAWAH STOK MINIMUM';
   $('#rPer').innerHTML=`Per Tanggal : ${esc(fmtDate(d2))}<div>${esc(StokMin.acuanText(R))}</div>`; filterSummary();
@@ -1774,14 +1776,53 @@ function renderStock(rows,d1,d2){
   const labels={no:'No',kategori:'Kategori',kode:'Kode',nama:'Nama Produk',satuan:'Satuan',stok:R.basis==='available'?'Stok Tersedia':'Stok',minimum:'Stok Minimum',kurang:'Kekurangan'};
   const numeric=new Set(['stok','minimum','kurang']);
   const foot=`${L.length.toLocaleString('id-ID')} produk di bawah stok minimum dari ${R.checked.toLocaleString('id-ID')} produk persediaan${R.checked!==R.total?` (hasil pencarian; total ${R.total.toLocaleString('id-ID')})`:''}`;
-  $('#rBody').innerHTML=L.length?`<table class="gl"><colgroup><col style="width:50px"><col style="width:17%"><col style="width:15%"><col><col style="width:80px"><col style="width:120px"><col style="width:120px"><col style="width:120px"></colgroup>
+  const bar=R.src==='daftar'?`<div class="pkbar psbar" style="flex-wrap:wrap;gap:10px;align-items:center">
+      <span>Daftar stok minimum: ${LS?`<b>${LS.n.toLocaleString('id-ID')} barang</b> <span class="prev">(${esc(LS.file)}, ${esc(new Date(LS.at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}))})</span>`:'<b>belum ada</b>'}</span>
+      <button class="ghost" id="smUp">Upload daftar…</button><button class="ghost" id="smTpl">Unduh template</button>${LS?'<button class="ghost" id="smDel">Hapus daftar</button>':''}
+      <input type="file" id="smFile" accept=".xlsx,.csv,.txt" class="hide"></div>`:'';
+  const why=R.src==='daftar'&&!LS?'Belum ada daftar stok minimum untuk database ini. Klik "Unduh template", isi kolom Stok Minimum, lalu "Upload daftar…".'
+    :R.src==='angka'&&R.fixed==null?'Isi "Stok minimum (angka)" di filter.':'';
+  const unl=R.src==='daftar'&&LS&&R.unlisted?` · ${R.unlisted.toLocaleString('id-ID')} barang tidak ada di daftar${R.fixed!=null?' (memakai angka '+R.fixed.toLocaleString('id-ID')+')':' (dilewati)'}`:'';
+  $('#rBody').innerHTML=bar+(why?`<div class="empty">${esc(why)}</div>`:L.length?`<table class="gl"><colgroup><col style="width:50px"><col style="width:17%"><col style="width:15%"><col><col style="width:80px"><col style="width:120px"><col style="width:120px"><col style="width:120px"></colgroup>
     <thead><tr>${cols.map(c=>`<th class="${numeric.has(c)||c==='no'?'r':''}">${esc(labels[c])}</th>`).join('')}</tr></thead>
     <tbody>${L.map(r=>`<tr class="trx"><td class="r">${r.no}</td><td>${esc(r.kategori)}</td><td class="nw">${esc(r.kode)}</td><td>${esc(r.nama)}</td><td>${esc(r.satuan)}</td><td class="r nw"${r.stok<0?' style="color:#c0392b"':''}>${qf(r.stok)}</td><td class="r nw">${qf(r.minimum)}</td><td class="r nw"><b>${qf(r.kurang)}</b></td></tr>`).join('')}</tbody></table>
-    <div class="prev" style="margin-top:8px">${esc(foot)}</div>`
-    :`<div class="empty">Tidak ada produk di bawah stok minimum (${esc(R.checked.toLocaleString('id-ID'))} produk persediaan diperiksa).</div>`;
+    <div class="prev" style="margin-top:8px">${esc(foot+unl)}</div>`
+    :`<div class="empty">Tidak ada produk di bawah stok minimum (${esc(R.checked.toLocaleString('id-ID'))} produk persediaan diperiksa${esc(unl)}).</div>`);
+  if($('#smUp')){ $('#smUp').onclick=()=>$('#smFile').click();
+    $('#smFile').onchange=async()=>{ const f=$('#smFile').files[0]; if(!f) return;
+      try{ const P=StokMin.parseList(await smReadTable(f)); if(!P.n) throw new Error('tidak ada baris kode + angka stok minimum yang terbaca');
+        smSave({file:f.name,at:Date.now(),n:P.n,map:P.map}); toast(`Daftar stok minimum dimuat: ${P.n.toLocaleString('id-ID')} barang${P.skipped?` (${P.skipped} baris dilewati: kode/angka kosong)`:''}.`);
+      }catch(err){ toast('Gagal membaca daftar: '+err.message,'err'); }
+      renderStock(rows,d1,d2); };
+    $('#smTpl').onclick=()=>smTemplate(rows,LS);
+    if($('#smDel')) $('#smDel').onclick=()=>{ if(!confirm('Hapus daftar stok minimum untuk database ini dari browser ini?')) return; smSave(null); renderStock(rows,d1,d2); }; }
   $('#btnXlsx').disabled=$('#btnPrint').disabled=!L.length; $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print();
   const dec=Object.fromEntries([...numeric].map(c=>[c,intOnly?0:2]));
   $('#btnXlsx').onclick=()=>exportXlsx({ rows:L, cols, labels, numeric, kind:'table', dec, period:`Per Tanggal : ${fmtDate(d2)}`, sub:'LAPORAN PRODUK DI BAWAH STOK MINIMUM', note:StokMin.acuanText(R), fileName:`StokMinimum_${d2}.xlsx` });
+}
+// daftar stok minimum per database, disimpan di browser ini (localStorage) — versi online tidak punya penyimpanan bersama
+const smKey=()=>'zlv.stokmin.'+(st.slug||st.company?.id||'');
+function smList(){ try{ const j=JSON.parse(localStorage.getItem(smKey())); return j&&j.map?j:null; }catch{ return null; } }
+function smSave(v){ try{ v?localStorage.setItem(smKey(),JSON.stringify(v)):localStorage.removeItem(smKey()); }catch(err){ toast('Daftar tidak bisa disimpan di browser ini: '+err.message,'err'); } }
+// Excel (.xlsx, lembar pertama) atau CSV/TXT (pemisah ; , atau tab) → array baris
+async function smReadTable(file){
+  if(/\.xlsx$/i.test(file.name)){ const ExcelJS=await loadExcelJS(); const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer()); const ws=wb.worksheets[0]; const out=[];
+    const cv=v=>v==null?'':typeof v==='object'?(v.result??v.text??(v.richText?v.richText.map(t=>t.text).join(''):'')):v;
+    ws.eachRow({includeEmpty:false},row=>{ out.push((row.values||[]).slice(1).map(cv)); }); return out; }
+  const txt=(await file.text()).replace(/^\uFEFF/,''); const lines=txt.split(/\r?\n/).filter(l=>l.trim()); const first=lines[0]||'';
+  const sep=first.includes('\t')?'\t':(first.split(';').length>first.split(',').length?';':',');
+  return lines.map(l=>l.split(sep).map(c=>c.trim().replace(/^"(.*)"$/,'$1')));
+}
+// template: semua barang persediaan + angka di daftar saat ini (kosong bila belum ada) — isi kolom Stok Minimum lalu upload
+async function smTemplate(rows,LS){
+  try{ const ExcelJS=await loadExcelJS(); const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('Stok Minimum');
+    ws.columns=[{header:'Kode',key:'k',width:24},{header:'Nama Produk',key:'n',width:40},{header:'Kategori',key:'c',width:24},{header:'Satuan',key:'u',width:10},{header:'Stok Minimum',key:'m',width:14}];
+    ws.getRow(1).font={bold:true};
+    const m=LS?.map||{}; const inv=(rows||[]).filter(p=>p.inv&&p.active).sort((a,b)=>a.category.localeCompare(b.category,'id')||a.name.localeCompare(b.name,'id'));
+    for(const p of inv){ const v=m[p.code.trim().toLowerCase()]??m[p.name.trim().toLowerCase()]; ws.addRow({k:p.code,n:p.name,c:p.category,u:p.unit,m:v??null}); }
+    const buf=await wb.xlsx.writeBuffer(); const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const a=document.createElement('a'); a.href=url; a.download=`Template_StokMinimum_${(st.company?.name||'').replace(/[^\w]+/g,'_')}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch(err){ toast('Template gagal dibuat: '+err.message,'err'); }
 }
 function renderTable(rows,d1,d2){
   $('#pgRpt').classList.remove('wide');
