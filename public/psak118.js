@@ -26,7 +26,27 @@
   const acc = (r, lvl) => ({ t: 'item', lvl, kode: str(r.akun_kode), label: str(r.akun_nama), vals: [num(r.nilai_ini), num(r.nilai_lalu)] });
 
   // Laporan Posisi Keuangan: ASET / LIABILITAS / EKUITAS → lancar / tidak lancar → pos (subklasifikasi) → akun
+  // pembanding per tanggal: MoM = saldo akhir bulan sebelumnya (baris __q 'p' dari pengambilan kedua), YoY = kolom nilai_lalu query yang sama
+  function prevAsof(d2) {
+    const b = D(d2); if (!b) return null;
+    if (isMonthEnd(b)) return iso(new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 0)));          // 31/10 → 30/9
+    const last = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 0)).getUTCDate();              // 15/10 → 15/9 (dibatasi akhir bulan)
+    return iso(new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth() - 1, Math.min(b.getUTCDate(), last))));
+  }
+  function withPrev(rows, c, keyF) {
+    const cur = rows.filter(r => !r.__q), pv = rows.filter(r => r.__q === 'p');
+    if (c.cmp !== 'prev' || !pv.length) return { rows: cur, mom: false };
+    const m = new Map(pv.map(r => [keyF(r), r])), seen = new Set();
+    const out = cur.map(r => { const k = keyF(r); seen.add(k); return { ...r, nilai_lalu: num((m.get(k) || {}).nilai_ini) }; });
+    const n0 = out.length;
+    for (const r of pv) if (!seen.has(keyF(r))) out.push({ ...r, nilai_ini: 0, nilai_lalu: num(r.nilai_ini), __q: undefined });
+    if (out.length === n0) return { rows: out, mom: true };   // urutan query dipertahankan; diurutkan ulang hanya bila ada baris tambahan
+    const o = r => [num(r.kelompok_urut), num(r.sub_urut), num(r.pos_urut)];
+    out.sort((a, b) => { const x = o(a), y = o(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || str(a.pos).localeCompare(str(b.pos)) || str(a.akun_kode).localeCompare(str(b.akun_kode)); });
+    return { rows: out, mom: true };
+  }
   function neraca(rows, c) {
+    const W = withPrev(rows, c, r => [r.kelompok_urut, r.sub_urut, r.pos_urut, r.pos, r.akun_kode, r.akun_nama].join('|')); rows = W.rows;
     rows = keep(rows, c, r => nz(r));
     const out = []; const det = !!c.detail; let tl = [0, 0], tot = {};
     for (const g of groups(rows, r => str(r.kelompok))) {
@@ -47,7 +67,7 @@
     out.push({ t: 'gt', lvl: 0, label: 'JUMLAH LIABILITAS DAN EKUITAS', vals: tl });
     const a = tot.ASET || [0, 0], sel = a.map((x, i) => x - tl[i]);
     if (sel.some(x => Math.abs(x) >= 0.005)) out.push({ t: 'note', lvl: 0, label: 'Selisih aset − (liabilitas + ekuitas) (harus 0)', vals: sel });
-    return { cols: colsAsof(c), rows: out };
+    return { cols: W.mom ? COLS('Per ' + fmt(c.d2), 'Per ' + fmt(prevAsof(c.d2))) : colsAsof(c), rows: out };
   }
 
   // Laporan Laba Rugi (urutan & subtotal dari custom query laba_rugi_psak118)
@@ -187,12 +207,12 @@
   }
 
   const KINDS = {
-    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true },
+    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' },
     lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' },
     ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
     arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true },
     calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
   };
   if (P109 && P109.KINDS) Object.assign(P109.KINDS, KINDS);
-  return { KINDS, prev, prevPeriod };
+  return { KINDS, prev, prevPeriod, prevAsof };
 });

@@ -1555,8 +1555,10 @@ async function runReport({force=false}={}){
       const dateOf=sp=>!useDate?{}:(F.date.asof||sp.asof)?{'date.$lte':d2}:{[(r.rangeKey||'date')+'.$gte']:d1,'date.$lte':d2};
       const jobs=[]; for(const sp of specs) for(const c of F.combos) jobs.push([sp,{...F.base,...c,...dateOf(sp)}]); T.total=jobs.length; let cur='';
       // pembanding "periode sebelumnya" (mis. arus kas: bulan lalu): custom query yang sama dijalankan lagi untuk rentang sebelumnya, barisnya ditandai __q='p'
-      const KP=Psak109.KINDS[r.kind]; const pp=KP?.cmp&&useDate&&window.Psak118?Psak118.prevPeriod(d1,d2):null;
-      if(pp) for(const sp of specs) for(const c of F.combos) jobs.push([{...sp,tag:'p'},{...F.base,...c,[(r.rangeKey||'date')+'.$gte']:pp.d1,'date.$lte':pp.d2}]);
+      const KP=Psak109.KINDS[r.kind]; const asofK=KP?.per==='asof';
+      // pembanding MoM: laporan per tanggal → saldo akhir bulan sebelumnya; laporan rentang → periode sebelumnya dengan panjang sama
+      const pp=KP?.cmp&&useDate&&window.Psak118?(asofK?{d2:Psak118.prevAsof(d2)}:Psak118.prevPeriod(d1,d2)):null;
+      if(pp&&pp.d2) for(const sp of specs) for(const c of F.combos) jobs.push([{...sp,tag:'p'},{...F.base,...c,...(asofK||F.date.asof||sp.asof?{}:{[(r.rangeKey||'date')+'.$gte']:pp.d1}),'date.$lte':pp.d2}]);
       T.total=jobs.length;
       try{ for(const [sp,p] of jobs){ cur=sp.cq; await fetchChunk(p,n=>T.rows(n),sp.cq,null,x=>{ if(sp.tag) x.__q=sp.tag; rows.push(x); }); T.done(); } }
       catch(err){ if(/not found|tidak ditemukan|404|custom query/i.test(err.message)) throw new Error(err.message+' — custom query '+cur+' belum terpasang di database ini. Kembali ke daftar laporan lalu klik "Periksa custom query bawaan".'); throw err; }
