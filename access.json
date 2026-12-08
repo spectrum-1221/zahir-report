@@ -2,6 +2,7 @@
   "default": "*",
   "slugs": {
     "dutamuliajambi240530093532-pg.zahironline.com": ["jual_pilih"],
-    "japanpetroleumexplorationcoltd261107130253-pg.zahironline.com": ["bb_usd", "tb_valas", "jurnal_all"]
+    "japanpetroleumexplorationcoltd261107130253-pg.zahironline.com": ["bb_usd", "tb_valas", "jurnal_all"],
+    "pten216794135-fb.zahironline.com": ["psak118_lr", "psak118_neraca", "psak118_arus"]
   }
 }
