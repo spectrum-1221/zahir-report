@@ -1557,9 +1557,6 @@ async function runReport({force=false}={}){
       // pembanding "periode sebelumnya" (mis. arus kas: bulan lalu): custom query yang sama dijalankan lagi untuk rentang sebelumnya, barisnya ditandai __q='p'
       const KP=Psak109.KINDS[r.kind]; const pp=KP?.cmp&&useDate&&window.Psak118?Psak118.prevPeriod(d1,d2):null;
       if(pp) for(const sp of specs) for(const c of F.combos) jobs.push([{...sp,tag:'p'},{...F.base,...c,[(r.rangeKey||'date')+'.$gte']:pp.d1,'date.$lte':pp.d2}]);
-      // Year to Date (laba rugi): rentang 1 Januari s/d tanggal akhir, kecuali periode sudah mulai 1 Januari
-      const yj=KP?.ytd&&useDate&&d2&&d1!==d2.slice(0,4)+'-01-01'?d2.slice(0,4)+'-01-01':null;
-      if(yj) for(const sp of specs) for(const c of F.combos) jobs.push([{...sp,tag:'y'},{...F.base,...c,[(r.rangeKey||'date')+'.$gte']:yj,'date.$lte':d2}]);
       T.total=jobs.length;
       try{ for(const [sp,p] of jobs){ cur=sp.cq; await fetchChunk(p,n=>T.rows(n),sp.cq,null,x=>{ if(sp.tag) x.__q=sp.tag; rows.push(x); }); T.done(); } }
       catch(err){ if(/not found|tidak ditemukan|404|custom query/i.test(err.message)) throw new Error(err.message+' — custom query '+cur+' belum terpasang di database ini. Kembali ke daftar laporan lalu klik "Periksa custom query bawaan".'); throw err; }
@@ -2082,7 +2079,7 @@ function pkShowReport(){
 const psakNum=(v,K)=>{ if(v==null||v==='') return ''; if(!K?.rupiah) return nfmt(2).format(+v); const n=Math.round(+v); return n===0?'-':n<0?'('+nfmt(0).format(-n)+')':nfmt(0).format(n); };   // K.rupiah: rupiah penuh, minus dalam kurung, nol = '-'
 function psakPeriod(kind,d1,d2){ const per=Psak109.KINDS[kind].per; return per==='asof'?`Per Tanggal : ${fmtDate(d2)}`:per==='all'?'Disajikan secara kumulatif - seluruh periode':`Periode : ${fmtDate(d1)} s/d ${fmtDate(d2)}`; }
 async function renderPsak(rows,d1,d2){
-  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:st.psakCmp||'prev',view:st.psakView||'ytd'});
+  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:(st.psakCmpBy||{})[kind]||K.cmpDef||'prev'});
   let fk=x=>x; try{ fk=tbRowOpts(await tbAccounts()).code; }catch{}
   for(const x of R.rows) if(x.kode) x.kodeF=fk(x.kode);
   st.psak={kind,R,d1,d2};
@@ -2097,11 +2094,10 @@ async function renderPsak(rows,d1,d2){
     if(x.t==='item'&&x.kode) return `<tr class="${cls(x)}"><td class="nw kd" ${pad(x)}>${esc(x.kodeF)}</td><td>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
     return `<tr class="${cls(x)}"><td colspan="2" ${pad(x)}>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
   }).join('');
-  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.ytd?`<label class="pk">Kolom <select id="psView"><option value="ytd">Periode + Year to Date</option><option value="banding"${st.psakView==='banding'?' selected':''}>Periode vs tahun lalu</option></select></label>`:''}${K.cmp?`<label class="pk">Pembanding <select id="psCmp"><option value="prev">Periode sebelumnya</option><option value="tahun"${st.psakCmp==='tahun'?' selected':''}>Periode yang sama tahun lalu</option></select></label>`:''}</div>`:'';
+  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp?`<label class="pk">Pembanding <select id="psCmp"><option value="prev">Periode sebelumnya (MoM)</option><option value="tahun"${((st.psakCmpBy||{})[kind]||K.cmpDef||'prev')==='tahun'?' selected':''}>Periode yang sama tahun lalu (YoY)</option></select></label>`:''}</div>`:'';
   $('#rBody').innerHTML=rows.length?bar+`<table class="gl ps${K.cls?' '+K.cls:''}"><colgroup><col style="width:150px"><col>${'<col style="width:170px">'.repeat(nc)}</colgroup><thead><tr>${cols.map(c=>`<th${c.num?' class="r"':''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`:'<div class="empty">Tidak ada data untuk filter ini.</div>';
   if($('#psDet')) $('#psDet').onchange=()=>{ st.psakDetail=$('#psDet').checked; if(!st.psakDetail) st.psakZero=false; renderPsak(rows,d1,d2); };
-  if($('#psView')) $('#psView').onchange=()=>{ st.psakView=$('#psView').value; renderPsak(rows,d1,d2); };
-  if($('#psCmp')) $('#psCmp').onchange=()=>{ st.psakCmp=$('#psCmp').value; renderPsak(rows,d1,d2); };
+  if($('#psCmp')) $('#psCmp').onchange=()=>{ st.psakCmpBy={...(st.psakCmpBy||{}),[kind]:$('#psCmp').value}; renderPsak(rows,d1,d2); };
   if($('#psZero')) $('#psZero').onchange=()=>{ st.psakZero=$('#psZero').checked; if(st.psakZero) st.psakDetail=true; renderPsak(rows,d1,d2); };   // akun bersaldo nol hanya terlihat di rincian per akun
   $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print(); $('#btnXlsx').onclick=()=>psakXlsx();
 }
