@@ -51,16 +51,28 @@
   }
 
   // Laporan Laba Rugi (urutan & subtotal dari custom query laba_rugi_psak118)
+  // tampilan Year to Date (c.view !== 'banding'): kolom periode, YTD (1 Januari s/d tanggal akhir) dan YTD tahun lalu.
+  // Baris YTD datang dari pengambilan kedua custom query yang sama (__q 'y'); bila periode sudah mulai 1 Januari, YTD = periode itu sendiri.
+  const jan1 = d => str(d).slice(0, 4) + '-01-01';
   function labaRugi(rows, c) {
-    rows = keep(rows, c, r => !['pos', 'akun'].includes(str(r.tipe)) || nz(r));
+    const cur = rows.filter(r => !r.__q), yRows = rows.filter(r => r.__q === 'y');
+    const ytd = c.view !== 'banding' && !!c.d2 && (yRows.length > 0 || str(c.d1) === jan1(c.d2));
+    if (ytd) {
+      const key = r => [r.urut, r.tipe, r.akun_kode, r.uraian].join('|'), m = new Map((yRows.length ? yRows : cur).map(r => [key(r), r]));
+      rows = cur.map(r => { const y = m.get(key(r)) || {}; return { ...r, vals3: [num(r.nilai_ini), num(y.nilai_ini), num(y.nilai_lalu)] }; });
+    } else rows = cur;
+    const vz = r => ytd ? r.vals3.some(x => Math.abs(x) >= 0.005) : nz(r);
+    rows = keep(rows, c, r => !['pos', 'akun'].includes(str(r.tipe)) || vz(r));
     const out = [];
     for (const r of rows) {
-      const tp = str(r.tipe), v = [num(r.nilai_ini), num(r.nilai_lalu)];
+      const tp = str(r.tipe), v = ytd ? r.vals3 : [num(r.nilai_ini), num(r.nilai_lalu)];
       if (tp === 'akun') { if (c.detail) out.push({ t: 'item', lvl: 1, kode: str(r.akun_kode), label: str(r.uraian), vals: v }); continue; }
       if (tp === 'pos') out.push({ t: 'item', lvl: 0, label: str(r.uraian), vals: v, b: num(r.urut) === 10 || c.detail });
       else out.push({ t: tp === 'gt' ? 'gt' : tp === 'tot' ? 'tot' : 'sub', lvl: 0, label: str(r.uraian), vals: v });
     }
-    return { cols: colsRange(c), rows: out };
+    const cols = ytd ? [{ k: 'kode', label: 'Kode' }, { k: 'label', label: 'Uraian' }, { k: 0, label: `${fmt(c.d1)} s/d ${fmt(c.d2)}`, num: true },
+      { k: 1, label: `YTD ${fmt(jan1(c.d2))} s/d ${fmt(c.d2)}`, num: true }, { k: 2, label: `YTD ${fmt(prev(jan1(c.d2)))} s/d ${fmt(prev(c.d2))}`, num: true }] : colsRange(c);
+    return { cols, rows: out };
   }
 
   // Laporan Perubahan Ekuitas: per komponen ekuitas — saldo awal, laba periode, penambahan, pengurangan, saldo akhir
@@ -180,7 +192,7 @@
 
   const KINDS = {
     neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true },
-    lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true },
+    lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, ytd: true },
     ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
     arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true },
     calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
