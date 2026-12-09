@@ -362,5 +362,5 @@ Pustaka disimpan di `public/vendor/` (MIT): `jspdf.umd.min.js` 4.2.1, `jspdf.plu
   - **Laba (Rugi) Ditahan** = saldo akun ditahan + laba rugi tahun-tahun sebelumnya + semua jurnal manual di akun laba tahun berjalan (mis. jurnal tutup buku tahun lalu).
 
   Sebelumnya jurnal tutup buku membuat akun Laba Tahun Berjalan bernilai minus. Total saldo laba tidak berubah. Bila akun laba ditahan atau laba tahun berjalan tidak ditemukan (dari nama akun), baris hitungannya tetap tampil sebagai pengganti.
-- Akun *Piutang belum difakturkan …* masuk pos **Pendapatan Akrual**.
+- Pendapatan Akrual hanya berisi akun *Piutang belum difakturkan …* (dan akun berlabel akrual / masih harus diterima). *Piutang yang Belum Ditagihkan* serta piutang lain tetap di **Piutang Usaha** (v2.50.1).
 - Custom query `neraca_psak118` dan `laba_rugi_psak118` diberi tanda `"auto_update": true`. Saat database dibuka, atau lewat *Periksa custom query bawaan*, versi di Zahir otomatis diperbarui (PUT) bila SQL-nya berbeda dari versi yang dibundel.
