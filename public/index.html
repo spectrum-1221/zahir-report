@@ -2081,7 +2081,9 @@ function pkShowReport(){
 const psakNum=(v,K)=>{ if(v==null||v==='') return ''; if(!K?.rupiah) return nfmt(2).format(+v); const n=Math.round(+v); return n===0?'-':n<0?'('+nfmt(0).format(-n)+')':nfmt(0).format(n); };   // K.rupiah: rupiah penuh, minus dalam kurung, nol = '-'
 function psakPeriod(kind,d1,d2){ const per=Psak109.KINDS[kind].per; return per==='asof'?`Per Tanggal : ${fmtDate(d2)}`:per==='all'?'Disajikan secara kumulatif - seluruh periode':`Periode : ${fmtDate(d1)} s/d ${fmtDate(d2)}`; }
 async function renderPsak(rows,d1,d2){
-  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:(st.psakCmpBy||{})[kind]||K.cmpDef||'prev'});
+  const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const cmpSel=(st.psakCmpBy||{})[kind]||K.cmpDef||(K.cmp?'prev':'tahun');
+  const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:cmpSel});
+  if(cmpSel==='none'&&K.noCmp) R.cols=R.cols.filter(c=>c.k!==1);   // tanpa pembanding: kolom kedua disembunyikan (layar & Excel)
   let fk=x=>x; try{ fk=tbRowOpts(await tbAccounts()).code; }catch{}
   for(const x of R.rows) if(x.kode) x.kodeF=fk(x.kode);
   st.psak={kind,R,d1,d2};
@@ -2096,7 +2098,7 @@ async function renderPsak(rows,d1,d2){
     if(x.t==='item'&&x.kode) return `<tr class="${cls(x)}"><td class="nw kd" ${pad(x)}>${esc(x.kodeF)}</td><td>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
     return `<tr class="${cls(x)}"><td colspan="2" ${pad(x)}>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
   }).join('');
-  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp?`<label class="pk">Pembanding <select id="psCmp"><option value="prev">Periode sebelumnya (MoM)</option><option value="tahun"${((st.psakCmpBy||{})[kind]||K.cmpDef||'prev')==='tahun'?' selected':''}>Periode yang sama tahun lalu (YoY)</option></select></label>`:''}</div>`:'';
+  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp||K.noCmp?`<label class="pk">Pembanding <select id="psCmp">${[...(K.cmp?[['prev','Periode sebelumnya (MoM)']]:[]),['tahun','Periode yang sama tahun lalu (YoY)'],...(K.noCmp?[['none','Tanpa pembanding']]:[])].map(([v,t])=>`<option value="${v}"${v===cmpSel?' selected':''}>${t}</option>`).join('')}</select></label>`:''}</div>`:'';
   $('#rBody').innerHTML=rows.length?bar+`<table class="gl ps${K.cls?' '+K.cls:''}"><colgroup><col style="width:150px"><col>${'<col style="width:170px">'.repeat(nc)}</colgroup><thead><tr>${cols.map(c=>`<th${c.num?' class="r"':''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`:'<div class="empty">Tidak ada data untuk filter ini.</div>';
   if($('#psDet')) $('#psDet').onchange=()=>{ st.psakDetail=$('#psDet').checked; if(!st.psakDetail) st.psakZero=false; renderPsak(rows,d1,d2); };
   if($('#psCmp')) $('#psCmp').onchange=()=>{ st.psakCmpBy={...(st.psakCmpBy||{}),[kind]:$('#psCmp').value}; renderPsak(rows,d1,d2); };

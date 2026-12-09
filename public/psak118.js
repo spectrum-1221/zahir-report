@@ -22,7 +22,8 @@
   const colsRange = c => COLS(`${fmt(c.d1)} s/d ${fmt(c.d2)}`, `${fmt(prev(c.d1))} s/d ${fmt(prev(c.d2))}`);
   // akun bernilai 0 (custom query mengirim semua akun) disembunyikan kecuali opsi "Tampilkan saldo nol"
   const nz = (r, fs = ['nilai_ini', 'nilai_lalu']) => fs.some(f => Math.abs(num(r[f])) >= 0.005);
-  const keep = (rows, c, test) => c.zero ? rows : rows.filter(test);
+  // tanpa pembanding (c.cmp === 'none'): baris disaring hanya dari nilai periode ini
+  const keep = (rows, c, test) => c.zero ? rows : rows.filter(c.cmp === 'none' ? r => test({ ...r, nilai_lalu: 0, kas_akhir_lalu: 0 }) : test);
   const acc = (r, lvl) => ({ t: 'item', lvl, kode: str(r.akun_kode), label: str(r.akun_nama), vals: [num(r.nilai_ini), num(r.nilai_lalu)] });
 
   // Laporan Posisi Keuangan: ASET / LIABILITAS / EKUITAS → lancar / tidak lancar → pos (subklasifikasi) → akun
@@ -207,11 +208,11 @@
   }
 
   const KINDS = {
-    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' },
-    lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' },
+    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
+    lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
     ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
-    arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true },
-    calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
+    arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true , noCmp: true },
+    calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true , noCmp: true },
   };
   if (P109 && P109.KINDS) Object.assign(P109.KINDS, KINDS);
   return { KINDS, prev, prevPeriod, prevAsof };
