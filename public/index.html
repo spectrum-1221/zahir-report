@@ -1764,6 +1764,15 @@ async function exportPdf(mode){
   finally{ if(stage) stage.remove(); restore(); }
 }
 // PDF teks: kepala laporan di halaman pertama, tabel diurai dari HTML (warna, tebal, rata kanan, colspan mengikuti CSS layar)
+// lebar kolom PDF = proporsi lebar kolom tabel di layar. Tanpa ini AutoTable mengukur dari isi sel; baris berlabel colspan
+// (mis. neraca ringkas: "Kas dan Setara Kas" menutup kolom Kode + Uraian) membuat kolom teks terlalu sempit dan teksnya patah per kata.
+function pdfColWidths(t,avail){
+  const n=Math.max(0,...[...t.rows].map(r=>[...r.cells].reduce((s,c)=>s+(c.colSpan||1),0)));
+  const row=[...t.rows].find(r=>r.cells.length===n&&[...r.cells].every(c=>(c.colSpan||1)===1));   // baris tanpa colspan (biasanya judul kolom)
+  if(!row||!n) return null;
+  const w=[...row.cells].map(c=>c.getBoundingClientRect().width), tot=w.reduce((a,b)=>a+b,0);
+  return tot>0?{ cols:Object.fromEntries(w.map((x,i)=>[i,{cellWidth:avail*x/tot}])), k:(avail/tot)/(25.4/96) }:null;   // k: skala px layar → px PDF (untuk indentasi)
+}
 async function pdfFromTables(doc,tables,wide){
   const M=10, W=doc.internal.pageSize.getWidth(), H0=pdfHead(); let y=M+2;
   const line=(t,size,style,color)=>{ if(!t) return; doc.setFont('helvetica',style); doc.setFontSize(size); doc.setTextColor(...color); for(const s of doc.splitTextToSize(pdfTxt(t),W-2*M)){ doc.text(s,W/2,y,{align:'center'}); y+=size*0.42; } y+=1; };
@@ -1771,9 +1780,13 @@ async function pdfFromTables(doc,tables,wide){
   const n=tables.reduce((s,t)=>s+t.rows.length,0), fs=wide?(n>3000?6.5:7):7.5;
   for(let i=0;i<tables.length;i++){
     ov.set(10+80*i/tables.length,`Menyusun tabel… (${n.toLocaleString('id-ID')} baris)`); await sleep(0);
+    const CW=pdfColWidths(tables[i],W-2*M);
     (window.jspdf_autotable||window).autoTable(doc,{ html:tables[i], useCss:true, startY:y, margin:{left:M,right:M,top:M,bottom:12}, theme:'plain', showHead:'everyPage', rowPageBreak:'avoid',
+      tableWidth:W-2*M, columnStyles:CW?CW.cols:{},
       styles:{ font:'helvetica', fontSize:fs, cellPadding:{top:0.9,bottom:0.9,left:1.4,right:1.4}, overflow:'linebreak', lineWidth:0 },
-      didParseCell:d=>{ d.cell.text=d.cell.text.map(pdfTxt); if(d.cell.styles.fontSize>fs) d.cell.styles.fontSize=fs; } });
+      didParseCell:d=>{ d.cell.text=d.cell.text.map(pdfTxt); if(d.cell.styles.fontSize>fs) d.cell.styles.fontSize=fs;
+        // indentasi (padding-left CSS) diskalakan sama dengan lebar kolom, supaya kode akun tidak terlipat
+        const p=d.cell.styles.cellPadding; if(CW&&p&&typeof p==='object'&&p.left>1.4) d.cell.styles.cellPadding={...p,left:Math.max(1.4,p.left*CW.k)}; } });
     y=doc.lastAutoTable.finalY+6;
   }
   pdfFooter(doc,M);
