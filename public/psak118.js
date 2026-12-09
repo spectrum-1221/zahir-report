@@ -46,6 +46,17 @@
     out.sort((a, b) => { const x = o(a), y = o(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || str(a.pos).localeCompare(str(b.pos)) || str(a.akun_kode).localeCompare(str(b.akun_kode)); });
     return { rows: out, mom: true };
   }
+  // Huruf besar di awal setiap kata (kata tugas dan/atau/yang/di/ke/dari/untuk/pada/atas/dengan tetap kecil kecuali di awal);
+  // huruf lain tidak diubah supaya singkatan (PPN, ATK, SAM) tetap.
+  const KECIL = new Set(['dan', 'atau', 'yang', 'di', 'ke', 'dari', 'untuk', 'pada', 'atas', 'dengan']);
+  const judul = s => str(s).trim().split(/\s+/).map((w, i) => i > 0 && KECIL.has(w.toLowerCase()) ? w.toLowerCase() : w.replace(/^(\W*)(\p{L})/u, (m, a, b) => a + b.toUpperCase())).join(' ');
+  // nama pos neraca: subklasifikasi "Nilai Perolehan" = Aset Tetap; "Akumulasi Penyusutan" (bukan aset hak guna) = Akumulasi Penyusutan Aset Tetap
+  const posLabel = (k, grp) => {
+    const t = judul(k), l = t.toLowerCase();
+    if (grp === 'ASET' && /^(nilai perolehan|harga perolehan)( aset tetap| aktiva tetap)?$/.test(l)) return 'Aset Tetap';
+    if (grp === 'ASET' && /^akumulasi (penyusutan|depresiasi)$/.test(l)) return 'Akumulasi Penyusutan Aset Tetap';
+    return t;
+  };
   function neraca(rows, c) {
     const W = withPrev(rows, c, r => [r.kelompok_urut, r.sub_urut, r.pos_urut, r.pos, r.akun_kode, r.akun_nama].join('|')); rows = W.rows;
     rows = keep(rows, c, r => nz(r));
@@ -53,13 +64,14 @@
     for (const g of groups(rows, r => str(r.kelompok))) {
       out.push({ t: 'h1', lvl: 0, label: g.k });
       for (const s of groups(g.rows, r => str(r.sub))) {
-        if (g.k !== 'EKUITAS') out.push({ t: 'h2', lvl: 1, label: s.k });
+        if (g.k !== 'EKUITAS') out.push({ t: 'h2', lvl: 1, label: judul(s.k) });
         const lv = g.k === 'EKUITAS' ? 1 : 2;
         for (const p of groups(s.rows, r => str(r.pos))) {
-          if (det) { out.push({ t: 'h3', lvl: lv, label: p.k }); for (const r of p.rows) out.push(r.akun_kode ? acc(r, lv + 1) : { t: 'item', lvl: lv + 1, label: str(r.akun_nama), vals: two([r]) }); out.push({ t: 'sub', lvl: lv, label: 'Jumlah ' + lc(p.k), vals: two(p.rows) }); }
-          else out.push({ t: 'item', lvl: lv, label: p.k, vals: two(p.rows) });
+          const pl = posLabel(p.k, g.k);
+          if (det) { out.push({ t: 'h3', lvl: lv, label: pl }); for (const r of p.rows) out.push(r.akun_kode ? acc(r, lv + 1) : { t: 'item', lvl: lv + 1, label: str(r.akun_nama), vals: two([r]) }); out.push({ t: 'sub', lvl: lv, label: 'Jumlah ' + pl, vals: two(p.rows) }); }
+          else out.push({ t: 'item', lvl: lv, label: pl, vals: two(p.rows) });
         }
-        if (g.k !== 'EKUITAS') out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + lc(s.k), vals: two(s.rows) });
+        if (g.k !== 'EKUITAS') out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + judul(s.k), vals: two(s.rows) });
       }
       const v = two(g.rows); tot[g.k] = v;
       out.push({ t: 'tot', lvl: 0, label: 'JUMLAH ' + g.k, vals: v }, { t: 'blank' });
@@ -68,7 +80,9 @@
     out.push({ t: 'gt', lvl: 0, label: 'JUMLAH LIABILITAS DAN EKUITAS', vals: tl });
     const a = tot.ASET || [0, 0], sel = a.map((x, i) => x - tl[i]);
     if (sel.some(x => Math.abs(x) >= 0.005)) out.push({ t: 'note', lvl: 0, label: 'Selisih aset − (liabilitas + ekuitas) (harus 0)', vals: sel });
-    return { cols: W.mom ? COLS('Per ' + fmt(c.d2), 'Per ' + fmt(prevAsof(c.d2))) : colsAsof(c), rows: out };
+    // tanpa judul kolom Kode / Uraian (hanya kolom tanggal yang berlabel)
+    const cols = (W.mom ? COLS('Per ' + fmt(c.d2), 'Per ' + fmt(prevAsof(c.d2))) : colsAsof(c)).map(x => x.num ? x : { ...x, label: '' });
+    return { cols, rows: out };
   }
 
   // Laporan Laba Rugi (urutan & subtotal dari custom query laba_rugi_psak118)
@@ -208,7 +222,7 @@
   }
 
   const KINDS = {
-    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN - PSAK 118', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
+    neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
     lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
     ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
     arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true , noCmp: true },

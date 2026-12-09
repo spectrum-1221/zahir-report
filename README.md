@@ -339,3 +339,28 @@ Kategori **PSAK 118** (adopsi IFRS 18, berlaku 1 Januari 2027) — seperti PSAK 
 - Baris bersaldo minus dari Umur Piutang (retur / lebih bayar) tampil dengan nomornya, label *Retur*, merah di laporan.
 - Halaman `receivable_summary` diambil paralel (6 sekaligus) bersamaan dengan faktur draft → laporan lebih cepat.
 - Retur penjualan per faktur (custom query `retur_faktur`: subsider parent = faktur, child = retur kelompok 32, s/d tanggal akhir): faktur tampil sebelum retur, nomor retur tampil di bawahnya bernilai minus (merah) dan ikut tercentang bersama fakturnya; jumlahnya tetap = sisa piutang.
+
+## Menu Cetak / Ekspor & revisi Neraca PSAK 118 (v2.50)
+
+### Menu Cetak / Ekspor (semua laporan)
+Tombol *Ekspor Excel* dan *Cetak* diganti satu ikon bagikan (di samping ⟳ dan ⚙) dengan menu:
+- **Cetak**: sama seperti tombol Cetak sebelumnya (dialog cetak browser).
+- **Ekspor ke PDF**: PDF teks (jsPDF + AutoTable) dibuat dari tabel yang tampil. Ringan, teks bisa dicari/disalin, judul kolom diulang di setiap halaman, dan ada nomor halaman. Orientasi landscape bila tabel lebih dari 6 kolom.
+- **Ekspor ke PDF (HTML)**: PDF berbentuk gambar yang persis seperti tampilan layar (html2canvas), dipotong per halaman di batas baris. Untuk laporan lebih dari ±4.000 baris disarankan memakai *Ekspor ke PDF*.
+- **Ekspor ke Excel**: sama seperti tombol Ekspor Excel sebelumnya.
+
+PDF dibuat seluruhnya di browser, jadi berlaku sama di versi lokal, exe, desktop, dan Vercel. Untuk buku besar, semua baris dimuat dulu, lalu tampilan bertahap dikembalikan seperti semula.
+Pustaka disimpan di `public/vendor/` (MIT): `jspdf.umd.min.js` 4.2.1, `jspdf.plugin.autotable.min.js` 5.0.9, `html2canvas.min.js` 1.4.1. Ketiganya dimuat hanya saat menu PDF dipakai.
+
+### Laporan Posisi Keuangan PSAK 118
+- Judul **LAPORAN POSISI KEUANGAN** (tanpa "- PSAK 118"); judul kolom *Kode* / *Uraian* dikosongkan, hanya kolom tanggal yang berlabel.
+- Judul bagian, pos, dan baris *Jumlah …* memakai huruf besar di awal setiap kata (mis. *Aset Lancar*, *Jumlah Kas dan Setara Kas*). Kata tugas (dan, atau, yang, di, ke, dari, untuk, pada, atas, dengan) tetap huruf kecil.
+- Subklasifikasi *Nilai Perolehan* tampil sebagai **Aset Tetap**, dan *Akumulasi Penyusutan* sebagai **Akumulasi Penyusutan Aset Tetap**.
+- Akun berkode awal 4–9 di klasifikasi neraca (mis. `9910-10100` Penghasilan Komprehensif Lain, `9910-10200` Pajak Terkait) diperlakukan sebagai akun laba rugi. Akun ini tidak tampil di neraca, ikut dihitung ke laba, dan tampil di Laporan Laba Rugi PSAK 118 sebagai Penghasilan Komprehensif Lain.
+- Baris hitungan *Saldo laba tahun-tahun sebelumnya* dan *Laba (rugi) tahun berjalan* dihapus. Angkanya kini masuk ke akunnya sendiri:
+  - **Laba (Rugi) Tahun Berjalan** = laba rugi tahun berjalan saja, sama dengan *Laba (Rugi) Komprehensif* di laporan laba rugi.
+  - **Laba (Rugi) Ditahan** = saldo akun ditahan + laba rugi tahun-tahun sebelumnya + semua jurnal manual di akun laba tahun berjalan (mis. jurnal tutup buku tahun lalu).
+
+  Sebelumnya jurnal tutup buku membuat akun Laba Tahun Berjalan bernilai minus. Total saldo laba tidak berubah. Bila akun laba ditahan atau laba tahun berjalan tidak ditemukan (dari nama akun), baris hitungannya tetap tampil sebagai pengganti.
+- Akun *Piutang belum difakturkan …* masuk pos **Pendapatan Akrual**.
+- Custom query `neraca_psak118` dan `laba_rugi_psak118` diberi tanda `"auto_update": true`. Saat database dibuka, atau lewat *Periksa custom query bawaan*, versi di Zahir otomatis diperbarui (PUT) bila SQL-nya berbeda dari versi yang dibundel.

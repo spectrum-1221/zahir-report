@@ -192,6 +192,11 @@ table.gl.xtab tr.tot td{font-weight:600;background:#e9eff6}
 .status{font-size:13px;color:var(--muted)}
 .rtool{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .rbtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.xmenu{position:relative;display:inline-flex}.xlist{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(20,40,70,.16);padding:6px 0}
+.xlist button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 18px;background:none;border:0;border-radius:0;color:#333;font-size:14px;font-weight:400;text-align:left;cursor:pointer}.xlist button+button{border-top:1px solid #eef1f4}
+.xlist button:hover:not(:disabled){background:#f2f7fb}.xlist button:disabled{opacity:.4;cursor:default}.xlist svg{flex:none}
+#pdfStage{position:absolute;left:-40000px;top:0;background:#fff}
+@media print{.xmenu{display:none!important}}
 button.ic{width:36px;height:36px;padding:0;border-radius:8px;background:#fff;color:var(--brand);border:1px solid var(--line);font-size:17px;line-height:1}button.ic:hover{background:#eef6fb}
 button.sm{padding:7px 12px;font-size:12.5px}
 .ld{display:inline-flex;align-items:center;gap:6px;color:var(--brand);font-style:italic;font-weight:500;font-size:12.5px;margin-left:6px}
@@ -588,8 +593,15 @@ table.gl tr.smlow td{background:#fdecea!important}
       <div class="rbtns">
         <button class="ic" id="btnRun" title="Tampilkan ulang dengan filter saat ini">⟳</button>
         <button class="ic" id="btnFilter" title="Filter laporan">⚙</button>
-        <button class="ghost sm" id="btnXlsx" disabled>Ekspor Excel</button>
-        <button class="ghost sm" id="btnPrint" disabled>Cetak</button>
+        <span class="xmenu" id="xMenu"><button class="ic" id="btnShare" title="Cetak / Ekspor (PDF, Excel)" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.7l6.8-4M8.6 13.3l6.8 4" stroke="currentColor" stroke-width="2"/></svg></button>
+          <div class="xlist hide" id="xList" role="menu">
+            <button type="button" role="menuitem" data-x="print"><svg viewBox="0 0 24 24" width="18" height="18" fill="#1f6fae"><path d="M7 3h10v4H7zM5 8h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2zm4 7v3h6v-3zm9-4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>Cetak</button>
+            <button type="button" role="menuitem" data-x="pdf"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#e2574c" d="M6 2h9l5 5v15H6z"/><path fill="#b53629" d="M15 2v5h5z"/><text x="13" y="18" font-size="6" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial">PDF</text></svg>Ekspor ke PDF</button>
+            <button type="button" role="menuitem" data-x="pdfh"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#e2574c" d="M6 2h9l5 5v15H6z"/><path fill="#b53629" d="M15 2v5h5z"/><text x="13" y="18" font-size="6" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial">PDF</text></svg>Ekspor ke PDF (HTML)</button>
+            <button type="button" role="menuitem" data-x="xlsx"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="#21a366" d="M6 2h9l5 5v15H6z"/><path fill="#107c41" d="M15 2v5h5z"/><text x="13" y="18" font-size="7" font-weight="700" text-anchor="middle" fill="#fff" font-family="Arial">X</text></svg>Ekspor ke Excel</button>
+          </div></span>
+        <button class="ghost sm hide" id="btnXlsx" disabled>Ekspor Excel</button>
+        <button class="ghost sm hide" id="btnPrint" disabled>Cetak</button>
         <button class="ghost sm" id="btnExpand" disabled>Muat semua</button>
         <button class="ghost sm" id="btnXlsxDirect" title="Server yang menarik data dan menulis Excel — browser tidak menampung data, cocok untuk data sangat besar">Ekspor langsung</button>
       </div>
@@ -1693,6 +1705,106 @@ $('#btnXlsxDirect').onclick=async()=>{
   }catch(err){ ov.hide(); alert('Ekspor gagal: '+err.message); return false; }
 };
 function confirmPrint(rows){ if (rows.length > 60000 && !confirm(`Mencetak ${rows.length.toLocaleString('id-ID')} baris bisa membuat browser lambat. Untuk data sebesar ini lebih baik Ekspor Excel. Tetap cetak?`)) return false; return true; }
+
+/* ---------- menu Cetak / Ekspor (ikon bagikan): Cetak, Ekspor ke PDF, Ekspor ke PDF (HTML), Ekspor ke Excel — berlaku untuk semua laporan ----------
+   Cetak & Excel memakai tombol tersembunyi #btnPrint / #btnXlsx yang diisi tiap laporan. PDF dibuat di browser dari tabel yang tampil:
+   - Ekspor ke PDF        : teks & tabel asli (jsPDF + AutoTable) — ringan, bisa dicari/disalin, judul kolom diulang tiap halaman
+   - Ekspor ke PDF (HTML) : gambar persis tampilan layar (html2canvas), halaman dipotong di batas baris */
+(()=>{
+  const menu=$('#xList'), btn=$('#btnShare');
+  const close=()=>{ menu.classList.add('hide'); btn.setAttribute('aria-expanded','false'); };
+  btn.onclick=e=>{ e.stopPropagation(); if(!menu.classList.contains('hide')) return close();
+    const off=$('#btnPrint').disabled, offX=$('#btnXlsx').disabled;
+    for(const b of menu.querySelectorAll('button')) b.disabled=b.dataset.x==='xlsx'?offX:off;
+    menu.classList.remove('hide'); btn.setAttribute('aria-expanded','true'); };
+  document.addEventListener('click',e=>{ if(!menu.contains(e.target)) close(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+  menu.onclick=e=>{ const b=e.target.closest('button'); if(!b||b.disabled) return; close();
+    const x=b.dataset.x;
+    if(x==='print') $('#btnPrint').click(); else if(x==='xlsx') $('#btnXlsx').click(); else exportPdf(x==='pdfh'?'html':'table'); };
+})();
+const PDF_LIBS={ table:['/vendor/jspdf.umd.min.js','/vendor/jspdf.plugin.autotable.min.js'], html:['/vendor/jspdf.umd.min.js','/vendor/html2canvas.min.js'] };
+const loadedJs=new Map();
+function loadJs(src){ if(!loadedJs.has(src)) loadedJs.set(src,new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src=src+'?v=__APP_VER__'; sc.onload=ok; sc.onerror=()=>{ loadedJs.delete(src); no(new Error('Gagal memuat '+src)); }; document.head.appendChild(sc); })); return loadedJs.get(src); }
+async function loadPdfLibs(mode){ for(const s of PDF_LIBS[mode]) await loadJs(s); return window.jspdf.jsPDF; }
+// laporan buku besar memuat baris bertahap (virtual) — untuk PDF semua baris dimuat dulu, lalu dikembalikan seperti semula
+function pdfPrepare(){ const virt=R&&R.table&&R.table.isConnected&&$('#rBody').contains(R.table)&&R.nb>0; if(virt&&!R.all) vRenderAll(); return ()=>{ if(virt&&R.all&&R.nb>VKEEP){ R.all=false; vOnScroll(); } }; }
+// salinan laporan tanpa elemen layar (bar opsi, centang, progres, spacer virtual) — sama dengan yang disembunyikan saat cetak
+function pdfStage(){
+  const src=$('#rpt'), st0=document.createElement('div'); st0.id='pdfStage';
+  const tw=Math.max(0,...[...src.querySelectorAll('table')].map(t=>t.scrollWidth+64));   // tabel lebih lebar dari layar: salinan ikut selebar tabel
+  st0.style.width=Math.max(src.getBoundingClientRect().width,src.scrollWidth,tw,960)+'px';
+  const cl=src.cloneNode(true); cl.removeAttribute('id'); cl.style.overflow='visible'; cl.style.maxWidth='none'; cl.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+  cl.querySelectorAll('.pbar,.more,.psbar,.pkbar,.ck,tbody.vpad,input,select,button').forEach(n=>n.remove());
+  st0.appendChild(cl); document.body.appendChild(st0); return { stage:st0, root:cl };
+}
+function pdfHead(){ const t=s=>String(s||'').trim(); return { co:t($('#rCo').textContent)||t(st.company?.name), title:t($('#rTitle').textContent), per:t($('#rPer').innerText).split(/\n+/).map(t).filter(Boolean), fil:t($('#rFil').innerText) }; }
+function pdfName(){ const P=st.psak, base=(st.report?.title||'Laporan').replace(/[^\w]+/g,'_').replace(/^_|_$/g,''); const d=$('#rPer').textContent.match(/\d{1,2}[\/\s-]\w+[\/\s-]\d{4}/g)||[]; return `${base}${P&&P.d2?'_'+(P.d1&&Psak109.KINDS[P.kind]?.per!=='asof'?P.d1+'_':'')+P.d2:d.length?'_'+d.join('_').replace(/[^\w]+/g,'-'):''}.pdf`; }
+const pdfTxt=s=>String(s??'').replace(/[−–—]/g,'-').replace(/…/g,'...').replace(/[✓✔]/g,'v').replace(/[   ]/g,' ').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g,'');
+function pdfFooter(doc,M){ const n=doc.getNumberOfPages(), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), now=new Date().toLocaleString('id-ID');
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(120); doc.text(pdfTxt('Dicetak '+now+' · Zahir Insight'),M,H-5); doc.text(`Halaman ${i} dari ${n}`,W-M,H-5,{align:'right'}); } }
+async function exportPdf(mode){
+  if($('#btnPrint').disabled) return;
+  const nRows=$('#rBody').querySelectorAll('tr').length+(R&&R.table&&$('#rBody').contains(R.table)&&!R.all?R.rows.length:0);
+  if(mode==='table'&&nRows>40000&&!confirm(`Laporan ini ± ${nRows.toLocaleString('id-ID')} baris; membuat PDF bisa lama dan berat. Untuk data sebesar ini lebih baik Ekspor ke Excel. Tetap lanjut?`)) return;
+  if(mode==='html'&&nRows>4000){ if(!confirm(`Laporan ini ± ${nRows.toLocaleString('id-ID')} baris — terlalu besar untuk PDF berbentuk gambar (HTML). Buat dengan "Ekspor ke PDF" (teks) saja?`)) return; mode='table'; }
+  ov.show(mode==='html'?'Ekspor ke PDF (HTML)':'Ekspor ke PDF', st.report?.title||''); ov.set(3,'Memuat modul PDF…');
+  let restore=()=>{}, stage=null;
+  try{
+    const jsPDF=await loadPdfLibs(mode); ov.set(8,'Menyiapkan laporan…'); await sleep(30);
+    restore=pdfPrepare(); const S=pdfStage(); stage=S.stage; await sleep(30);
+    const tables=[...S.root.querySelectorAll('table')].filter(t=>t.rows.length);
+    if(!tables.length) throw new Error('Tidak ada tabel laporan untuk diekspor');
+    const wide=Math.max(...tables.map(t=>[...t.rows].slice(0,5).reduce((m,r)=>Math.max(m,[...r.cells].reduce((n,c)=>n+(c.colSpan||1),0)),0)))>6;   // > 6 kolom = landscape
+    const doc=new jsPDF({ orientation:wide?'landscape':'portrait', unit:'mm', format:'a4', compress:true });
+    if(mode==='html') await pdfFromHtml(doc,S.root); else await pdfFromTables(doc,tables,wide);
+    ov.set(97,'Menyimpan file…'); await sleep(0);
+    doc.save(pdfName()); ov.set(100,'Selesai'); setTimeout(()=>ov.hide(),500);
+  }catch(err){ ov.hide(); alert('Ekspor PDF gagal: '+err.message); }
+  finally{ if(stage) stage.remove(); restore(); }
+}
+// PDF teks: kepala laporan di halaman pertama, tabel diurai dari HTML (warna, tebal, rata kanan, colspan mengikuti CSS layar)
+async function pdfFromTables(doc,tables,wide){
+  const M=10, W=doc.internal.pageSize.getWidth(), H0=pdfHead(); let y=M+2;
+  const line=(t,size,style,color)=>{ if(!t) return; doc.setFont('helvetica',style); doc.setFontSize(size); doc.setTextColor(...color); for(const s of doc.splitTextToSize(pdfTxt(t),W-2*M)){ doc.text(s,W/2,y,{align:'center'}); y+=size*0.42; } y+=1; };
+  line(H0.co,13,'bold',[30,30,30]); line(H0.title,11,'bold',[46,125,190]); for(const p of H0.per) line(p,9,'normal',[80,80,80]); line(H0.fil,7.5,'normal',[110,110,110]); y+=2;
+  const n=tables.reduce((s,t)=>s+t.rows.length,0), fs=wide?(n>3000?6.5:7):7.5;
+  for(let i=0;i<tables.length;i++){
+    ov.set(10+80*i/tables.length,`Menyusun tabel… (${n.toLocaleString('id-ID')} baris)`); await sleep(0);
+    (window.jspdf_autotable||window).autoTable(doc,{ html:tables[i], useCss:true, startY:y, margin:{left:M,right:M,top:M,bottom:12}, theme:'plain', showHead:'everyPage', rowPageBreak:'avoid',
+      styles:{ font:'helvetica', fontSize:fs, cellPadding:{top:0.9,bottom:0.9,left:1.4,right:1.4}, overflow:'linebreak', lineWidth:0 },
+      didParseCell:d=>{ d.cell.text=d.cell.text.map(pdfTxt); if(d.cell.styles.fontSize>fs) d.cell.styles.fontSize=fs; } });
+    y=doc.lastAutoTable.finalY+6;
+  }
+  pdfFooter(doc,M);
+}
+// PDF (HTML): tangkapan tampilan (html2canvas) per potongan, dipotong per halaman di batas baris tabel supaya tidak ada baris terbelah
+async function pdfFromHtml(doc,root){
+  const M=8, PW=doc.internal.pageSize.getWidth()-2*M, PH=doc.internal.pageSize.getHeight()-2*M-5;
+  const box=root.getBoundingClientRect(), wpx=Math.ceil(Math.max(box.width,root.scrollWidth)), pageH=Math.floor(PH*wpx/PW);   // tinggi 1 halaman dalam px layar
+  const top0=box.top, cuts=new Set([0]);
+  for(const tr of root.querySelectorAll('tr')){ const r=tr.getBoundingClientRect(); cuts.add(Math.round(r.top-top0)); cuts.add(Math.round(r.bottom-top0)); }
+  const total=Math.ceil(root.scrollHeight), pts=[...cuts].filter(v=>v>0&&v<total).sort((a,b)=>a-b);
+  const pages=[]; let a=0;
+  while(a<total){ let b=a+pageH; if(b<total){ let best=0; for(const p of pts){ if(p>a+pageH*0.3&&p<=b) best=p; if(p>b) break; } if(best) b=best; } else b=total; pages.push([a,b]); a=b; }
+  const scale=Math.min(2,Math.max(1,1600/wpx)), CH=6000;   // potongan tangkapan ≤ 6000px (batas ukuran canvas browser)
+  let i=0;
+  while(i<pages.length){
+    let j=i; while(j+1<pages.length&&pages[j+1][1]-pages[i][0]<=CH) j++;
+    const y0=pages[i][0], h=pages[j][1]-y0;
+    ov.set(8+88*i/pages.length,`Halaman ${i+1} dari ${pages.length}`); await sleep(0);
+    // salinan ada di luar layar (left:-40000px); di dokumen tangkapan dipindah ke pojok kiri atas supaya koordinat potong = posisi di laporan
+    const cv=await html2canvas(root,{ scale, backgroundColor:'#ffffff', logging:false, useCORS:true, x:0, y:y0, width:wpx, height:h, scrollX:0, scrollY:0,
+      windowWidth:Math.max(wpx,document.documentElement.clientWidth), onclone:d=>{ const s=d.getElementById('pdfStage'); if(s){ s.style.left='0px'; s.style.top='0px'; s.style.zIndex='99999'; } } });
+    for(let k=i;k<=j;k++){
+      const [pa,pb]=pages[k], c=document.createElement('canvas'); c.width=cv.width; c.height=Math.max(1,Math.round((pb-pa)*scale));
+      c.getContext('2d').drawImage(cv,0,Math.round((pa-y0)*scale),cv.width,c.height,0,0,cv.width,c.height);
+      if(k>0) doc.addPage(); doc.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',M,M,PW,(pb-pa)*PW/wpx,undefined,'FAST');
+    }
+    i=j+1;
+  }
+  pdfFooter(doc,M);
+}
 
 /* ---------- tooltip isi sel: sel yang terpotong (…) menampilkan teks lengkap saat kursor diarahkan — berlaku untuk semua tabel laporan ---------- */
 (()=>{
