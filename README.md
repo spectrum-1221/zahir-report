@@ -364,3 +364,8 @@ Pustaka disimpan di `public/vendor/` (MIT): `jspdf.umd.min.js` 4.2.1, `jspdf.plu
   Sebelumnya jurnal tutup buku membuat akun Laba Tahun Berjalan bernilai minus. Total saldo laba tidak berubah. Bila akun laba ditahan atau laba tahun berjalan tidak ditemukan (dari nama akun), baris hitungannya tetap tampil sebagai pengganti.
 - Pendapatan Akrual hanya berisi akun *Piutang belum difakturkan …* (dan akun berlabel akrual / masih harus diterima). *Piutang yang Belum Ditagihkan* serta piutang lain tetap di **Piutang Usaha** (v2.50.1).
 - Custom query `neraca_psak118` dan `laba_rugi_psak118` diberi tanda `"auto_update": true`. Saat database dibuka, atau lewat *Periksa custom query bawaan*, versi di Zahir otomatis diperbarui (PUT) bila SQL-nya berbeda dari versi yang dibundel.
+
+## Tampilan daftar laporan per kategori (v2.51)
+- Setiap kategori tampil sebagai kartu dengan kepala berwarna, ikon, nama kategori, dan jumlah laporan, diikuti daftar laporannya.
+- Klik kepala kartu untuk menampilkan hanya kategori itu (lebar penuh). Tombol **‹ Semua kategori** mengembalikan tampilan ke semua kartu. Pilihan kategori tetap diingat saat kembali dari laporan, dan direset saat berganti perusahaan.
+- Warna dan ikon ditentukan dari nama kategori (`CAT_STYLE` di `public/index.html`): Buku Besar, Neraca Saldo, Jurnal, Penjualan, Persediaan, PSAK 109, dan PSAK 118. Kategori lain, termasuk kategori laporan buatan user, otomatis mendapat warna tetap dari daftar cadangan dan ikon dokumen.

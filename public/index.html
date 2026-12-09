@@ -90,6 +90,19 @@ table.co .sl{font-size:11px;color:var(--muted)}
 .cat a.it{display:flex;align-items:center;gap:10px;padding:11px 16px;color:var(--ink);text-decoration:none;font-size:13.5px}
 .cat a.it:hover{background:var(--row);color:var(--brand)}
 .cat a.it .st{color:#c9d2dd;font-size:14px}
+/* kategori laporan: kepala berwarna + ikon; klik kepala = buka satu kategori (lebar penuh) */
+.cards.one{grid-template-columns:1fr}
+.cat{border-radius:10px;box-shadow:0 1px 2px rgba(20,40,70,.04)}
+.cat .chd{display:flex;align-items:center;gap:16px;padding:18px 20px;background:var(--cc,#0e7fb8);color:#fff;cursor:pointer;user-select:none}
+.cat .chd:hover{filter:brightness(1.05)}
+.cat .chd .ico{flex:none;width:40px;height:40px;display:grid;place-items:center}.cat .chd .ico svg{width:34px;height:34px}
+.cat .chd .tt{min-width:0;flex:1}.cat .chd b{display:block;font-size:18px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat .chd small{display:block;font-size:13px;opacity:.85;margin-top:3px}
+.cat .chd .go{flex:none;font-size:20px;opacity:.75}
+.cat .chd .back{flex:none;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:8px;padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.cat .chd .back:hover{background:rgba(255,255,255,.3)}
+.cat a.it{padding:11px 18px;font-size:13.5px;line-height:1.35}.cat a.it+a.it{border-top:1px solid #f0f3f6}
+.cards.one .cat a.it{padding:15px 26px;font-size:14.5px}
 
 /* ---------- DESIGNER ---------- */
 .cattools{display:flex;justify-content:flex-end;margin-bottom:12px}
@@ -838,7 +851,7 @@ async function useDatabase(){
   S.set('sess',{...S.get('sess'),token:st.token,dataBase:st.dataBase,slug:st.slug,company:st.company});
   $('#whoami').innerHTML=`<b>${esc(st.company.name)}</b> · ${esc(st.slug||'')}`;
   st.lookupsLoaded=false; LOOK_CLEAR(); $('#rpt').classList.add('hide'); $('#status').textContent='';
-  buildCatalog(); showPage('pgCat');
+  st.catSel=null; buildCatalog(); showPage('pgCat');
   ensureBuiltinCq();
 }
 // custom query bawaan (bb_trx, bb_saldo_awal, buku_besar_faktur_invoice) yang belum ada di database ini dibuat otomatis lewat API
@@ -881,8 +894,38 @@ async function buildCatalog(){
   const visible=allReports().filter(it=>reportAllowed(it.id));
   if(!visible.length){ $('#cards').innerHTML=`<div class="empty">${st.accessErr?esc(st.accessErr)+' — ':''}Belum ada laporan yang diizinkan untuk database ini. Hubungi admin Zahir Insight.</div>`; return; }
   for(const it of visible){ const k=it.category||'Lainnya'; if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(it); }
-  $('#cards').innerHTML=[...groups].map(([cat,items])=>`<div class="cat"><h3>${esc(cat)}<i>▲</i></h3>${items.map(it=>`<a href="#" class="it" data-id="${it.id}"><span class="st">★</span>${esc(it.title)}${st.online||st.access||it.mode==='pick'||it.mode==='psak'||it.mode==='stock'?'':`<span class="ed" data-edit="${it.id}" title="Ubah desain">✎</span>`}</a>`).join('')}</div>`).join('');
+  CAT_GROUPS=groups; renderCatalog();
+}
+/* ---------- tampilan katalog: kartu per kategori (warna + ikon); klik kepala kartu = hanya kategori itu, "‹ Semua kategori" = kembali ---------- */
+let CAT_GROUPS=new Map();
+const CAT_ICON={   // ikon garis putih 24x24
+  ledger:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M12 8.5v8M14.2 10.2c-.4-.6-1.2-1-2.2-1-1.3 0-2.2.7-2.2 1.6 0 2.1 4.4 1.1 4.4 3.3 0 .9-.9 1.6-2.2 1.6-1 0-1.9-.4-2.3-1.1"/>',
+  scale:'<path d="M12 4v16M7 20h10M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+  book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21a2 2 0 0 1 2-2h13v2H6M8 7h7M8 10.5h7"/>',
+  cart:'<circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/><path d="M2.5 3.5h3l2.4 11h10.4l2-7.5H6.6"/>',
+  box:'<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+  heart:'<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10C19.5 15.4 12 20 12 20z"/>',
+  chart:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 17v-4M12 17V8M16 17v-6"/>',
+  doc:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+};
+const CAT_STYLE=[   // [pola nama kategori, warna, ikon]
+  [/buku besar|ledger/i,'#ec5f9b','ledger'], [/neraca saldo|trial/i,'#7e57c2','scale'], [/jurnal|journal/i,'#26a69a','book'],
+  [/penjualan|sales|piutang/i,'#f28c28','cart'], [/persediaan|stok|inventory|gudang/i,'#5c6bc0','box'],
+  [/psak ?109|nirlaba/i,'#43a047','heart'], [/psak|keuangan|finansial/i,'#1e88e5','chart'],
+];
+const CAT_FALLBACK=['#00897b','#8e24aa','#e53935','#3949ab','#6d4c41','#00acc1','#c0ca33'];
+function catStyle(name){ const m=CAT_STYLE.find(([re])=>re.test(name)); if(m) return { color:m[1], icon:m[2] };
+  let h=0; for(const ch of name) h=(h*31+ch.charCodeAt(0))>>>0; return { color:CAT_FALLBACK[h%CAT_FALLBACK.length], icon:'doc' }; }
+function renderCatalog(){
+  const groups=CAT_GROUPS; if(st.catSel&&!groups.has(st.catSel)) st.catSel=null;
+  const one=st.catSel, list=one?[[one,groups.get(one)]]:[...groups];
+  $('#cards').classList.toggle('one',!!one);
+  $('#cards').innerHTML=list.map(([cat,items])=>{ const s=catStyle(cat);
+    return `<div class="cat" style="--cc:${s.color}"><div class="chd" data-cat="${esc(cat)}" title="${one?'':'Tampilkan hanya kategori ini'}"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CAT_ICON[s.icon]}</svg></span>`+
+      `<span class="tt"><b title="${esc(cat)}">${esc(cat)}</b><small>${items.length} laporan</small></span>${one?'<button type="button" class="back">‹ Semua kategori</button>':'<span class="go">›</span>'}</div>`+
+      items.map(it=>`<a href="#" class="it" data-id="${it.id}"><span class="st">★</span>${esc(it.title)}${st.online||st.access||it.mode==='pick'||it.mode==='psak'||it.mode==='stock'?'':`<span class="ed" data-edit="${it.id}" title="Ubah desain">✎</span>`}</a>`).join('')+`</div>`; }).join('');
   $('#cards').querySelectorAll('a.it').forEach(a=>a.onclick=e=>{ e.preventDefault(); if(e.target.dataset.edit){ openDesigner(e.target.dataset.edit); return; } openReport(a.dataset.id); });
+  $('#cards').querySelectorAll('.chd').forEach(h=>h.onclick=()=>{ st.catSel=one?null:h.dataset.cat; renderCatalog(); window.scrollTo(0,0); });
 }
 async function openReport(id){
   const r=allReports().find(x=>x.id===id); if(!r||!reportAllowed(id)) return;
