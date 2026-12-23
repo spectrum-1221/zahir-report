@@ -832,6 +832,8 @@ async function openCompany(c){
 $('#btnManualDb').onclick=async()=>{ const v=$('#manualDb').value.trim().replace(/^https?:\/\//i,'').replace(/\/+$/,''); if(!v) return; ov.show('Membuka database',v); st.company={id:null,name:v}; st.slug=v; st.dataBase=st.server; await useDatabase(); };
 // nama perusahaan di laporan bisa diganti (klik judul laporan); disimpan per database di browser ini
 function coKey(){ return 'zlv.coName.'+(st.slug||st.company?.id||''); }
+// nama resmi dari server (config/company_names.json) menggantikan nama dari Zahir; nama yang diketik pengguna di browser ini tetap diutamakan
+async function coLoadOfficial(){ try{ const r=await fetch('/company-name',{headers:headersData()}); const j=r.ok?await r.json():null; if(j?.name&&st.company) st.company.orig=j.name; }catch{} }
 function coApplyOverride(){ if(!st.company) return; if(st.company.orig==null) st.company.orig=st.company.name; let o=null; try{ o=localStorage.getItem(coKey()); }catch{} st.company.name=o||st.company.orig; }
 function coSetOverride(v){ v=(v||'').replace(/\s+/g,' ').trim(); if(!st.company) return; if(st.company.orig==null) st.company.orig=st.company.name;
   try{ if(v&&v!==st.company.orig) localStorage.setItem(coKey(),v); else localStorage.removeItem(coKey()); }catch{}
@@ -847,7 +849,7 @@ async function useDatabase(){
     else { ov.hide(); $('#dbErr').textContent='Tidak bisa mengakses database ini: '+err.message; return; }
   }
   $('#dbErr').textContent=''; ov.set(100,''); ov.hide();
-  coApplyOverride();
+  await coLoadOfficial(); coApplyOverride();
   S.set('sess',{...S.get('sess'),token:st.token,dataBase:st.dataBase,slug:st.slug,company:st.company});
   $('#whoami').innerHTML=`<b>${esc(st.company.name)}</b> · ${esc(st.slug||'')}`;
   st.lookupsLoaded=false; LOOK_CLEAR(); $('#rpt').classList.add('hide'); $('#status').textContent='';

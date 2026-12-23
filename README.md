@@ -400,3 +400,7 @@ Baris Laporan Arus Kas (PSAK 118) bisa disusun per database lewat **`config/cash
 - Pemetaan boleh berisi `labels` untuk mengganti teks baris total: `op`, `inv`, `fin`, `net`, `awal`, `akhir`.
 - PTEN: 6180-10400 *Beban Pajak PPh Badan Tahunan* dan 6180-10500 *Beban Pajak Tangguhan* masuk **Pengeluaran Kas atas Pajak**.
 - Pembanding bawaan arus kas = periode yang sama tahun lalu. Judul kolom untuk rentang lebih dari sebulan ditulis lengkap (mis. *1 Januari 2026 s/d 31 Oktober 2026*).
+
+### Revisi v2.52.2: tambahan mapping arus kas PTEN & nama perusahaan
+- Ke **Pembayaran Dividen**: 2160-50600, 3130-10400, 3125-10100, 3125-10200. Ke **Beban operasional**: 6110-10400, 6180-10400, 6180-10500.
+- `config/company_names.json`: nama perusahaan resmi per database untuk kepala semua laporan (layar, Excel, PDF), menggantikan nama dari Zahir. `data/company_names.json` dipakai lebih dulu bila ada. Nama yang diketik pengguna di judul laporan tetap diutamakan di browser tersebut.

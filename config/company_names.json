@@ -1,0 +1,6 @@
+{
+  "_keterangan": "Nama perusahaan resmi di kepala laporan per database, menggantikan nama dari Zahir. Kunci = slug database (boleh '*'; pola terpanjang yang cocok dipakai).",
+  "slugs": {
+    "pten216794135-fb.zahironline.com": "PT PENYELESAIAN TRANSAKSI ELEKTRONIK NASIONAL"
+  }
+}

@@ -491,6 +491,17 @@ app.get('/cfmap', (req, res) => {
   }
   res.json({ map: null });
 });
+// nama perusahaan resmi di kepala laporan per database (data/company_names.json menimpa config/company_names.json); null = nama dari Zahir
+app.get('/company-name', (req, res) => {
+  if (!requireLogin(req, res)) return;
+  const slug = (req.get('x-zahir-slug') || '').trim().toLowerCase();
+  for (const f of [path.join(DATA_DIR, 'company_names.json'), path.join(__dirname, 'config', 'company_names.json')]) {
+    let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') continue; return res.status(500).json({ error: 'company_names.json rusak: ' + e.message }); }
+    const hit = Object.keys(j.slugs || {}).filter(p => slug && globRe(p).test(slug)).sort((a, b) => b.length - a.length)[0];
+    return res.json({ name: hit ? String(j.slugs[hit]) : null });
+  }
+  res.json({ name: null });
+});
 app.get('/access', (req, res) => { const a = allowedReports(req); const { error, source } = accessRules(); res.json(a ? { all: false, reports: [...a], error, source } : { all: true, source, slug: req.get('x-zahir-slug') || null }); });
 
 app.get('/reports', (req, res) => { if (!requireLogin(req, res)) return; const a = allowedReports(req); const list = loadReports(req); res.json(a ? list.filter(r => a.has(r.id)) : list); });
