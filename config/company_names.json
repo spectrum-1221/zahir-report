@@ -1,6 +1,6 @@
 {
   "_keterangan": "Nama perusahaan resmi di kepala laporan per database, menggantikan nama dari Zahir. Kunci = slug database (boleh '*'; pola terpanjang yang cocok dipakai). Nilai = nama, atau { name, catatanEkuitas }: nomor catatan di kolom Catatan Laporan Perubahan Ekuitas per baris (laba, modal, dividen, oci, lainnya).",
   "slugs": {
-    "pten216794135-fb.zahironline.com": { "name": "PT PENYELESAIAN TRANSAKSI ELEKTRONIK NASIONAL", "catatanEkuitas": { "oci": "2.12; 16" } }
+    "pten216794135-fb.zahironline.com": "PT PENYELESAIAN TRANSAKSI ELEKTRONIK NASIONAL"
   }
 }

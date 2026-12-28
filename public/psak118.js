@@ -111,12 +111,11 @@
   // Laporan Perubahan Ekuitas: per komponen ekuitas — saldo awal, laba periode, penambahan, pengurangan, saldo akhir
   // Bentuk matriks: kolom Modal Saham | Komponen Ekuitas Lainnya | Saldo Laba | Jumlah, baris saldo awal → perubahan → saldo akhir,
   // untuk periode tahun lalu lalu periode ini (baris jenis 'M' dari custom query). null = custom query versi lama (tanpa baris matriks).
-  const BIL = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas', 'Dua Belas'];
   function ekuitasMatriks(rows, c) {
     const M = rows.filter(r => str(r.jenis) === 'M'); if (!M.length) return null;
     const cat = c.catatan || {}, pd1 = prev(c.d1), pd2 = prev(c.d2), a = D(c.d1), b = D(c.d2);
     const n = a.getUTCDate() === 1 && isMonthEnd(b) ? (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1 : 0;
-    const setahun = n === 12, per = (x, y) => setahun ? `Tahun yang Berakhir pada Tanggal ${tgl(y)}` : BIL[n] ? `Periode ${BIL[n]} Bulan yang Berakhir pada Tanggal ${tgl(y)}` : `Periode ${tgl(x)} s/d ${tgl(y)}`;
+    const setahun = n === 12;
     const v = xs => { const z = ['modal', 'lain', 'laba'].map(f => xs.reduce((s, r) => s + num(r[f]), 0)); return [...z, z[0] + z[1] + z[2]]; };
     const isi = z => z.some(x => Math.abs(x) >= 0.5), out = [];
     for (const [p, x, y] of [['lalu', pd1, pd2], ['ini', c.d1, c.d2]]) {
@@ -134,8 +133,7 @@
       if (isi(lain)) out.push({ t: 'ubah', label: 'Perubahan Saldo Laba Lainnya', note: str(cat.lainnya), vals: lain });
       out.push({ t: 'saldo', akhir: true, label: 'Saldo Per ' + tgl(y), vals: v(R('akhir')) });
     }
-    return { title: 'LAPORAN PERUBAHAN EKUITAS', per: ['Untuk ' + per(c.d1, c.d2), `(Dengan Perbandingan untuk ${per(pd1, pd2)})`], sub: '(Dinyatakan dalam Rupiah Penuh)',
-      cols: ['Modal Saham Ditempatkan Dan Disetor', 'Komponen Ekuitas Lainnya', 'Saldo Laba', 'Jumlah'], note: out.some(x => x.note), rows: out };
+    return { title: 'LAPORAN PERUBAHAN EKUITAS', cols: ['Modal Saham Ditempatkan Dan Disetor', 'Komponen Ekuitas Lainnya', 'Saldo Laba', 'Jumlah'], note: out.some(x => x.note), rows: out };
   }
   function ekuitas(rows, c) {
     rows = rows.filter(r => str(r.jenis) !== 'M');
