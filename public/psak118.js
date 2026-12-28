@@ -116,7 +116,7 @@
     const sum = xs => F.map(f => xs.reduce((s, r) => s + num(r[f]), 0));
     const out = [];
     for (const g of groups(rows, r => str(r.komponen))) {
-      out.push({ t: 'item', lvl: 0, label: g.k, vals: sum(g.rows), b: true });
+      out.push({ t: 'item', lvl: 0, label: judul(g.k), vals: sum(g.rows), b: true });
       if (c.detail && g.rows.some(r => r.akun_kode)) for (const r of g.rows) out.push({ t: 'item', lvl: 1, kode: str(r.akun_kode), label: str(r.akun_nama), vals: sum([r]) });
     }
     out.push({ t: 'gt', lvl: 0, label: 'JUMLAH EKUITAS', vals: sum(rows) });
@@ -224,32 +224,32 @@
   function calk(rows, c) {
     const N = keep(rows.filter(r => r.__q === 'n'), c, r => nz(r)), L = keep(rows.filter(r => r.__q === 'l'), c, r => !['pos', 'akun'].includes(str(r.tipe)) || nz(r));
     const out = []; let no = 0;
-    out.push({ t: 'h1', lvl: 0, label: 'Dasar penyajian' }, { t: 'note', lvl: 1, label: 'Laporan keuangan disajikan sesuai PSAK 118 Penyajian dan Pengungkapan dalam Laporan Keuangan. Laba rugi dikelompokkan ke kategori operasi, investasi, pendanaan, pajak penghasilan, dan operasi yang dihentikan; beban operasi disajikan berdasarkan fungsi.' }, { t: 'blank' });
-    out.push({ t: 'h1', lvl: 0, label: 'Rincian pos laporan posisi keuangan (per ' + fmt(c.d2) + ' dan ' + fmt(prev(c.d2)) + ')' });
+    out.push({ t: 'h1', lvl: 0, label: 'Dasar Penyajian' }, { t: 'note', lvl: 1, label: 'Laporan keuangan disajikan sesuai PSAK 118 Penyajian dan Pengungkapan dalam Laporan Keuangan. Laba rugi dikelompokkan ke kategori operasi, investasi, pendanaan, pajak penghasilan, dan operasi yang dihentikan; beban operasi disajikan berdasarkan fungsi.' }, { t: 'blank' });
+    out.push({ t: 'h1', lvl: 0, label: 'Rincian Pos Laporan Posisi Keuangan (per ' + fmt(c.d2) + ' dan ' + fmt(prev(c.d2)) + ')' });
     for (const p of groups(N, r => str(r.kelompok) + '|' + str(r.pos))) {
-      out.push({ t: 'h2', lvl: 1, label: `${++no}. ${str(p.r.pos)}` });
+      out.push({ t: 'h2', lvl: 1, label: `${++no}. ${posLabel(p.r.pos, str(p.r.kelompok))}` });
       for (const r of p.rows) out.push(r.akun_kode ? acc(r, 2) : { t: 'item', lvl: 2, label: str(r.akun_nama), vals: two([r]) });
-      out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + lc(p.r.pos), vals: two(p.rows) });
+      out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + posLabel(p.r.pos, str(p.r.kelompok)), vals: two(p.rows) });
     }
-    out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: 'Rincian pos laba rugi (' + fmt(c.d1) + ' s/d ' + fmt(c.d2) + ' dan periode yang sama tahun lalu)' });
+    out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: 'Rincian Pos Laba Rugi (' + fmt(c.d1) + ' s/d ' + fmt(c.d2) + ' dan periode yang sama tahun lalu)' });
     for (const p of groups(L.filter(r => str(r.tipe) === 'akun'), r => str(r.urut))) {
       const pos = L.find(r => str(r.tipe) === 'pos' && str(r.urut) === p.k);
       out.push({ t: 'h2', lvl: 1, label: `${++no}. ${pos ? str(pos.uraian) : ''} (kategori ${lc(pos ? str(pos.kategori) : '')})` });
       for (const r of p.rows) out.push({ t: 'item', lvl: 2, kode: str(r.akun_kode), label: str(r.uraian), vals: two([r]) });
-      out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + lc(pos ? str(pos.uraian) : ''), vals: two(p.rows) });
+      out.push({ t: 'sub', lvl: 1, label: 'Jumlah ' + judul(pos ? str(pos.uraian) : ''), vals: two(p.rows) });
     }
     // beban operasi menurut sifat: akun di pos beban kategori operasi (beban pokok, penjualan, litbang, umum & adm., goodwill, operasi lainnya)
     const opx = L.filter(r => str(r.tipe) === 'akun' && [20, 40, 50, 60, 70, 80].includes(num(r.urut)));
     if (opx.length) {
-      out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: `${++no}. Beban operasi berdasarkan sifat` },
+      out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: `${++no}. Beban Operasi Berdasarkan Sifat` },
         { t: 'note', lvl: 1, label: 'Diungkapkan karena beban operasi di laporan laba rugi disajikan berdasarkan fungsi (PSAK 118). Pengelompokan menurut nama akun.' });
       const by = new Map();
       for (const r of opx) { const n = str(r.uraian).toLowerCase(); const k = (SIFAT.find(([, re]) => re.test(n)) || ['Beban operasi lainnya'])[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
       for (const [k] of [...SIFAT, ['Beban operasi lainnya']]) { const xs = by.get(k); if (!xs) continue;
-        out.push({ t: 'item', lvl: 1, label: k, vals: two(xs), b: c.detail }); if (c.detail) for (const r of xs) out.push({ t: 'item', lvl: 2, kode: str(r.akun_kode), label: str(r.uraian), vals: two([r]) }); }
-      out.push({ t: 'sub', lvl: 1, label: 'Jumlah beban operasi', vals: two(opx) });
+        out.push({ t: 'item', lvl: 1, label: judul(k), vals: two(xs), b: c.detail }); if (c.detail) for (const r of xs) out.push({ t: 'item', lvl: 2, kode: str(r.akun_kode), label: str(r.uraian), vals: two([r]) }); }
+      out.push({ t: 'sub', lvl: 1, label: 'Jumlah Beban Operasi', vals: two(opx) });
     }
-    out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: `${++no}. Ukuran kinerja yang ditetapkan manajemen (MPM)` },
+    out.push({ t: 'blank' }, { t: 'h1', lvl: 0, label: `${++no}. Ukuran Kinerja yang Ditetapkan Manajemen (MPM)` },
       { t: 'note', lvl: 1, label: 'Diisi bila entitas mengomunikasikan ukuran kinerja di luar subtotal PSAK 118 (mis. EBITDA disesuaikan) beserta rekonsiliasinya ke subtotal laba rugi.' });
     return { cols: COLS('Periode ini', 'Pembanding'), rows: out };
   }
@@ -257,9 +257,9 @@
   const KINDS = {
     neraca118: { build: neraca, title: 'LAPORAN POSISI KEUANGAN', per: 'asof', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
     lr118: { build: labaRugi, title: 'LAPORAN LABA RUGI', per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun' , noCmp: true },
-    ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true },
+    ekuitas118: { build: ekuitas, title: 'LAPORAN PERUBAHAN EKUITAS', per: 'range', cls: 'p118', toggle: true, zero: true },
     arus118: { build: arusKas, title: 'LAPORAN ARUS KAS', sub: '( Disajikan Dalam Rupiah Penuh )', rupiah: true, per: 'range', cls: 'p118', toggle: true, zero: true, cmp: true, cmpDef: 'tahun', noCmp: true },   // pembanding bawaan: periode yang sama tahun lalu
-    calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN - PSAK 118', per: 'range', cls: 'p118', toggle: true, zero: true , noCmp: true },
+    calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN', per: 'range', cls: 'p118', toggle: true, zero: true , noCmp: true },
   };
   if (P109 && P109.KINDS) Object.assign(P109.KINDS, KINDS);
   return { KINDS, prev, prevPeriod, prevAsof };

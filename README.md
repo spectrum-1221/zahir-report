@@ -404,3 +404,11 @@ Baris Laporan Arus Kas (PSAK 118) bisa disusun per database lewat **`config/cash
 ### Revisi v2.52.2: tambahan mapping arus kas PTEN & nama perusahaan
 - Ke **Pembayaran Dividen**: 2160-50600, 3130-10400, 3125-10100, 3125-10200. Ke **Beban operasional**: 6110-10400, 6180-10400, 6180-10500.
 - `config/company_names.json`: nama perusahaan resmi per database untuk kepala semua laporan (layar, Excel, PDF), menggantikan nama dari Zahir. `data/company_names.json` dipakai lebih dulu bila ada. Nama yang diketik pengguna di judul laporan tetap diutamakan di browser tersebut.
+
+## Perubahan Ekuitas & CALK PSAK 118 disamakan dengan neraca (v2.53)
+- `perubahan_ekuitas_psak118` (bertanda `auto_update`) memakai aturan saldo laba yang sama dengan `neraca_psak118`, sehingga saldo akhir tiap akun sama dengan neraca:
+  - **Laba (Rugi) Tahun Berjalan** = laba rugi tahun berjalan saja; laba periode ada di kolom *Laba (rugi) periode*.
+  - **Laba (Rugi) Ditahan** = saldo akunnya + laba rugi tahun-tahun sebelumnya + jurnal manual di akun laba tahun berjalan. Jurnal tutup buku antar kedua akun saling menghapus, jadi tidak tampil sebagai penambahan/pengurangan.
+  - Akun berkode awal 4-9 (mis. 9910) dihitung sebagai laba rugi dan tidak tampil di ekuitas.
+- CALK memakai nama pos dan huruf kapital yang sama dengan neraca (*Beban Akrual*, *Aset Tetap*, *Jumlah ...*).
+- Judul kedua laporan tanpa "- PSAK 118".
