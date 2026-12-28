@@ -134,9 +134,8 @@
       if (isi(lain)) out.push({ t: 'ubah', label: 'Perubahan Saldo Laba Lainnya', note: str(cat.lainnya), vals: lain });
       out.push({ t: 'saldo', akhir: true, label: 'Saldo Per ' + tgl(y), vals: v(R('akhir')) });
     }
-    return { title: 'LAPORAN PERUBAHAN EKUITAS' + (setahun ? '' : ' INTERIM'), per: ['Untuk ' + per(c.d1, c.d2), `(Dengan Perbandingan untuk ${per(pd1, pd2)})`], sub: '(Dinyatakan dalam Rupiah Penuh)',
-      cols: ['Modal Saham Ditempatkan Dan Disetor', 'Komponen Ekuitas Lainnya', 'Saldo Laba', 'Jumlah'], note: out.some(x => x.note), rows: out,
-      kaki: ['Catatan atas laporan keuangan merupakan bagian yang tidak terpisahkan', 'dari laporan keuangan secara keseluruhan'] };
+    return { title: 'LAPORAN PERUBAHAN EKUITAS', per: ['Untuk ' + per(c.d1, c.d2), `(Dengan Perbandingan untuk ${per(pd1, pd2)})`], sub: '(Dinyatakan dalam Rupiah Penuh)',
+      cols: ['Modal Saham Ditempatkan Dan Disetor', 'Komponen Ekuitas Lainnya', 'Saldo Laba', 'Jumlah'], note: out.some(x => x.note), rows: out };
   }
   function ekuitas(rows, c) {
     rows = rows.filter(r => str(r.jenis) !== 'M');

@@ -300,7 +300,7 @@ table.gl.ek{max-width:1100px;margin:0 auto;table-layout:fixed;border-top:3px dou
 table.gl.ek thead th{background:#fff;color:#222;font-weight:700;text-align:center;vertical-align:middle;white-space:normal;line-height:1.35;padding:10px 8px;border:none;border-bottom:2px solid #222}table.gl.ek thead th:first-child{border-bottom:none}
 table.gl.ek td{border:none;background:#fff;color:#222;padding:4px 8px;white-space:normal}table.gl.ek td.c{text-align:center}table.gl.ek td.r{white-space:nowrap}
 table.gl.ek tr.ek-saldo td{font-weight:700;padding-top:7px;padding-bottom:7px}table.gl.ek tr.ek-saldo td.r{border-bottom:3px double #222}table.gl.ek tr.ek-akhir td.r{border-top:1px solid #222}
-table.gl.ek tr.ek-gap td{height:14px;padding:0}table.gl.ek tr.ek-kaki td{text-align:center;font-style:italic;font-size:12px}
+table.gl.ek tr.ek-gap td{height:14px;padding:0}
 table.gl.ps td{border-bottom:none}
 table.gl.ps td.kd{color:#7a8896}
 table.gl.ps tr.ps-h1 td{font-weight:700;color:#2e7dbe;padding-top:12px;font-size:13.5px}
@@ -2296,7 +2296,7 @@ function renderEkuitas(E,rows,d1,d2){
   $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=E.title; $('#rPer').innerHTML=[...E.per,E.sub].map(x=>`<div>${esc(x)}</div>`).join('');
   const jeda=`<tr class="ek-gap"><td colspan="${N}"></td></tr>`;
   const body=E.rows.map((x,i)=>(i&&x.t==='saldo'&&!x.akhir?jeda:'')+`<tr class="ek-${x.t}${x.akhir?' ek-akhir':''}"><td>${esc(x.label)}</td>${E.note?`<td class="c">${esc(x.note||'')}</td>`:''}${x.vals.map(v=>`<td class="r nw">${psakNum(v,K)}</td>`).join('')}</tr>`).join('');
-  $('#rBody').innerHTML=`<div class="pkbar psbar">${ekViewSel()}</div><table class="gl ek"><colgroup><col>${E.note?'<col style="width:90px">':''}${'<col style="width:150px">'.repeat(E.cols.length)}</colgroup><thead><tr><th></th>${E.note?'<th>Catatan</th>':''}${E.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}${jeda}${E.kaki.map(k=>`<tr class="ek-kaki"><td colspan="${N}">${esc(k)}</td></tr>`).join('')}</tbody></table>`;
+  $('#rBody').innerHTML=`<div class="pkbar psbar">${ekViewSel()}</div><table class="gl ek"><colgroup><col>${E.note?'<col style="width:90px">':''}${'<col style="width:150px">'.repeat(E.cols.length)}</colgroup><thead><tr><th></th>${E.note?'<th>Catatan</th>':''}${E.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
   $('#ekView').onchange=()=>{ st.ekView=$('#ekView').value; renderPsak(rows,d1,d2); };
   $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print(); $('#btnXlsx').onclick=()=>ekuitasXlsx();
 }
@@ -2310,7 +2310,6 @@ async function ekuitasXlsx(){
     const h=ws.addRow(['',...(E.note?['Catatan']:[]),...E.cols]); h.height=44; for(let i=2;i<=N;i++){ const c=h.getCell(i); c.font=font({bold:true}); c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border={bottom:{style:'medium'}}; }
     E.rows.forEach((x,i)=>{ if(x.t==='saldo'&&!x.akhir&&i) ws.addRow([]); const r=ws.addRow([x.label,...(E.note?[x.note||'']:[]),...x.vals.map(v=>Math.round(v)||0)]), b=x.t==='saldo';
       for(let k=1;k<=N;k++){ const c=r.getCell(k); c.font=font({bold:b}); if(k>=F){ c.numFmt='#,##0;(#,##0);"-"'; c.alignment={horizontal:'right'}; if(b) c.border={...(x.akhir?{top:{style:'thin'}}:{}),bottom:{style:'double'}}; } else if(k===2) c.alignment={horizontal:'center'}; } });
-    ws.addRow([]); for(const t of E.kaki) tengah(t,{italic:true});
     const url=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})), a=document.createElement('a');
     a.href=url; a.download=`${st.report.title.replace(/[^\w]+/g,'_')}_${P.d1}_${P.d2}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
   }catch(err){ alert('Ekspor gagal: '+err.message); } finally{ ov.hide(); }
