@@ -2293,7 +2293,7 @@ async function renderPsak(rows,d1,d2){
 const ekViewSel=()=>`<label class="pk">Tampilan <select id="ekView"><option value="matriks"${st.ekView!=='akun'?' selected':''}>Matriks (saldo awal, perubahan, saldo akhir)</option><option value="akun"${st.ekView==='akun'?' selected':''}>Per komponen / akun</option></select></label>`;
 function renderEkuitas(E,rows,d1,d2){
   st.psak={kind:'ekuitas118',d1,d2,E}; const N=E.cols.length+1+(E.note?1:0), K={rupiah:true};
-  $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=E.title; $('#rPer').textContent='';   // periode sudah terbaca dari baris "Saldo Per ..."
+  $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=E.title; $('#rPer').textContent=psakPeriod('ekuitas118',d1,d2);
   const jeda=`<tr class="ek-gap"><td colspan="${N}"></td></tr>`;
   const body=E.rows.map((x,i)=>(i&&x.t==='saldo'&&!x.akhir?jeda:'')+`<tr class="ek-${x.t}${x.akhir?' ek-akhir':''}"><td>${esc(x.label)}</td>${E.note?`<td class="c">${esc(x.note||'')}</td>`:''}${x.vals.map(v=>`<td class="r nw">${psakNum(v,K)}</td>`).join('')}</tr>`).join('');
   $('#rBody').innerHTML=`<div class="pkbar psbar">${ekViewSel()}</div><table class="gl ek"><colgroup><col>${E.note?'<col style="width:90px">':''}${'<col style="width:150px">'.repeat(E.cols.length)}</colgroup><thead><tr><th></th>${E.note?'<th>Catatan</th>':''}${E.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
@@ -2305,7 +2305,7 @@ async function ekuitasXlsx(){
     const ExcelJS=await loadExcelJS(), wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Laporan',{views:[{showGridLines:false}]}), F=E.note?3:2, N=F+E.cols.length-1, font=o=>({name:'Arial',size:10,...o});
     ws.columns=[{width:44},...(E.note?[{width:13}]:[]),...E.cols.map(()=>({width:21}))]; ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
     const tengah=(t,f)=>{ const r=ws.addRow([t]); ws.mergeCells(r.number,1,r.number,N); r.getCell(1).font=font(f); r.getCell(1).alignment={horizontal:'center'}; return r; };
-    tengah(st.company?.name||'',{bold:true,size:12}); tengah(E.title,{bold:true,size:12});
+    tengah(st.company?.name||'',{bold:true,size:12}); tengah(E.title,{bold:true,size:12}); tengah(psakPeriod('ekuitas118',P.d1,P.d2),{});
     const g=ws.addRow([]); for(let i=1;i<=N;i++) g.getCell(i).border={bottom:{style:'double'}};
     const h=ws.addRow(['',...(E.note?['Catatan']:[]),...E.cols]); h.height=44; for(let i=2;i<=N;i++){ const c=h.getCell(i); c.font=font({bold:true}); c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border={bottom:{style:'medium'}}; }
     E.rows.forEach((x,i)=>{ if(x.t==='saldo'&&!x.akhir&&i) ws.addRow([]); const r=ws.addRow([x.label,...(E.note?[x.note||'']:[]),...x.vals.map(v=>Math.round(v)||0)]), b=x.t==='saldo';
