@@ -412,3 +412,10 @@ Baris Laporan Arus Kas (PSAK 118) bisa disusun per database lewat **`config/cash
   - Akun berkode awal 4-9 (mis. 9910) dihitung sebagai laba rugi dan tidak tampil di ekuitas.
 - CALK memakai nama pos dan huruf kapital yang sama dengan neraca (*Beban Akrual*, *Aset Tetap*, *Jumlah ...*).
 - Judul kedua laporan tanpa "- PSAK 118".
+
+## Laporan Perubahan Ekuitas bentuk matriks (v2.54)
+- Tampilan bawaan: kolom *Modal Saham Ditempatkan Dan Disetor | Komponen Ekuitas Lainnya | Saldo Laba | Jumlah*, baris saldo awal, perubahan, saldo akhir, untuk periode yang sama tahun lalu dan periode ini. Tampilan lama ada di pilihan **Tampilan: Per komponen / akun**.
+- Judul memakai *INTERIM* bila periodenya bukan 12 bulan. Untuk setahun penuh, saldo awal tahun ini tidak diulang karena sama dengan saldo akhir tahun lalu.
+- Data dari `perubahan_ekuitas_psak118` (baris `jenis = 'M'`). Satu jurnal = satu jenis perubahan: menyentuh akun penghasilan komprehensif lain = *Penghasilan Komprehensif Lain*; akun atau keterangannya memuat "dividen" = *Pembagian Dividen*; akun modal = *Setoran (Penarikan) Modal*; sisanya *Perubahan Saldo Laba Lainnya*. Pemindahan di dalam kolom yang sama (mis. tutup buku) saling menghapus.
+- *Tahun Buku* dividen dibaca dari keterangan jurnal ("... tahun buku 2025"); bila tidak ada, hanya tertulis *Pembagian Dividen*.
+- Nomor di kolom *Catatan* diatur per database di `config/company_names.json` (`catatanEkuitas`: laba, modal, dividen, oci, lainnya). Tanpa pengaturan, kolom itu tidak tampil.

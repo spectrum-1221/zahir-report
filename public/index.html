@@ -296,6 +296,11 @@ table.gl.pmap tr.g td{background:#fffbea}
 .psguess{display:inline-block;font-size:10.5px;background:#fff1c2;color:#7a5a00;border:1px solid #f0d27a;border-radius:4px;padding:0 5px;margin-left:4px}
 @media print{ .psbar{display:none!important} table.gl.ps.p118 tr td{-webkit-print-color-adjust:exact;print-color-adjust:exact} }
 table.gl.ps{max-width:980px;margin:0 auto}
+table.gl.ek{max-width:1100px;margin:0 auto;table-layout:fixed;border-top:3px double #222}
+table.gl.ek thead th{background:#fff;color:#222;font-weight:700;text-align:center;vertical-align:middle;white-space:normal;line-height:1.35;padding:10px 8px;border:none;border-bottom:2px solid #222}table.gl.ek thead th:first-child{border-bottom:none}
+table.gl.ek td{border:none;background:#fff;color:#222;padding:4px 8px;white-space:normal}table.gl.ek td.c{text-align:center}table.gl.ek td.r{white-space:nowrap}
+table.gl.ek tr.ek-saldo td{font-weight:700;padding-top:7px;padding-bottom:7px}table.gl.ek tr.ek-saldo td.r{border-bottom:3px double #222}table.gl.ek tr.ek-akhir td.r{border-top:1px solid #222}
+table.gl.ek tr.ek-gap td{height:14px;padding:0}table.gl.ek tr.ek-kaki td{text-align:center;font-style:italic;font-size:12px}
 table.gl.ps td{border-bottom:none}
 table.gl.ps td.kd{color:#7a8896}
 table.gl.ps tr.ps-h1 td{font-weight:700;color:#2e7dbe;padding-top:12px;font-size:13.5px}
@@ -833,7 +838,7 @@ $('#btnManualDb').onclick=async()=>{ const v=$('#manualDb').value.trim().replace
 // nama perusahaan di laporan bisa diganti (klik judul laporan); disimpan per database di browser ini
 function coKey(){ return 'zlv.coName.'+(st.slug||st.company?.id||''); }
 // nama resmi dari server (config/company_names.json) menggantikan nama dari Zahir; nama yang diketik pengguna di browser ini tetap diutamakan
-async function coLoadOfficial(){ try{ const r=await fetch('/company-name',{headers:headersData()}); const j=r.ok?await r.json():null; if(j?.name&&st.company) st.company.orig=j.name; }catch{} }
+async function coLoadOfficial(){ st.catEk=null; try{ const r=await fetch('/company-name',{headers:headersData()}); const j=r.ok?await r.json():null; if(j?.name&&st.company) st.company.orig=j.name; st.catEk=j?.catatanEkuitas||null; }catch{} }
 function coApplyOverride(){ if(!st.company) return; if(st.company.orig==null) st.company.orig=st.company.name; let o=null; try{ o=localStorage.getItem(coKey()); }catch{} st.company.name=o||st.company.orig; }
 function coSetOverride(v){ v=(v||'').replace(/\s+/g,' ').trim(); if(!st.company) return; if(st.company.orig==null) st.company.orig=st.company.name;
   try{ if(v&&v!==st.company.orig) localStorage.setItem(coKey(),v); else localStorage.removeItem(coKey()); }catch{}
@@ -2257,6 +2262,8 @@ async function loadCfMap(){ const k=st.slug||''; if(st.cfMapFor===k) return st.c
   st.cfMapFor=k; st.cfMap=m; return m; }
 async function renderPsak(rows,d1,d2){
   const r=st.report, kind=r.kind, K=Psak109.KINDS[kind]; const cmpSel=(st.psakCmpBy||{})[kind]||K.cmpDef||(K.cmp?'prev':'tahun');
+  const EM=kind==='ekuitas118'?Psak118.ekuitasMatriks(rows,{d1,d2,catatan:st.catEk}):null;   // null juga bila custom query di database masih versi lama
+  if(EM&&st.ekView!=='akun') return renderEkuitas(EM,rows,d1,d2);
   const cfMap=kind==='arus118'?await loadCfMap():null;   // pemetaan akun arus kas per database (config/cashflow_map.json)
   const R=Psak109.build(kind,rows,{d1,d2,detail:!!st.psakDetail,zero:!!(K.zero&&st.psakZero),cmp:cmpSel,cfMap});
   if(cmpSel==='none'&&K.noCmp) R.cols=R.cols.filter(c=>c.k!==1);   // tanpa pembanding: kolom kedua disembunyikan (layar & Excel)
@@ -2274,12 +2281,39 @@ async function renderPsak(rows,d1,d2){
     if(x.t==='item'&&x.kode) return `<tr class="${cls(x)}"><td class="nw kd" ${pad(x)}>${esc(x.kodeF)}</td><td>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
     return `<tr class="${cls(x)}"><td colspan="2" ${pad(x)}>${esc(x.label)}</td>${cols.filter(c=>c.num).map(c=>`<td class="r nw">${psakNum(val(x,c),K)}</td>`).join('')}</tr>`;
   }).join('');
-  const bar=K.toggle?`<div class="pkbar psbar"><label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp||K.noCmp?`<label class="pk">Pembanding <select id="psCmp">${[...(K.cmp?[['prev','Periode sebelumnya (MoM)']]:[]),['tahun','Periode yang sama tahun lalu (YoY)'],...(K.noCmp?[['none','Tanpa pembanding']]:[])].map(([v,t])=>`<option value="${v}"${v===cmpSel?' selected':''}>${t}</option>`).join('')}</select></label>`:''}</div>`:'';
+  const bar=K.toggle?`<div class="pkbar psbar">${EM?ekViewSel():''}<label class="pk"><input type="checkbox" id="psDet"${st.psakDetail?' checked':''}> Rincian per akun</label>${K.zero?`<label class="pk"><input type="checkbox" id="psZero"${st.psakZero?' checked':''}> Tampilkan saldo nol</label>`:''}${K.cmp||K.noCmp?`<label class="pk">Pembanding <select id="psCmp">${[...(K.cmp?[['prev','Periode sebelumnya (MoM)']]:[]),['tahun','Periode yang sama tahun lalu (YoY)'],...(K.noCmp?[['none','Tanpa pembanding']]:[])].map(([v,t])=>`<option value="${v}"${v===cmpSel?' selected':''}>${t}</option>`).join('')}</select></label>`:''}</div>`:'';
   $('#rBody').innerHTML=rows.length?bar+`<table class="gl ps${K.cls?' '+K.cls:''}"><colgroup><col style="width:150px"><col>${'<col style="width:170px">'.repeat(nc)}</colgroup><thead><tr>${cols.map(c=>`<th${c.num?' class="r"':''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`:'<div class="empty">Tidak ada data untuk filter ini.</div>';
+  if($('#ekView')) $('#ekView').onchange=()=>{ st.ekView=$('#ekView').value; renderPsak(rows,d1,d2); };
   if($('#psDet')) $('#psDet').onchange=()=>{ st.psakDetail=$('#psDet').checked; if(!st.psakDetail) st.psakZero=false; renderPsak(rows,d1,d2); };
   if($('#psCmp')) $('#psCmp').onchange=()=>{ st.psakCmpBy={...(st.psakCmpBy||{}),[kind]:$('#psCmp').value}; renderPsak(rows,d1,d2); };
   if($('#psZero')) $('#psZero').onchange=()=>{ st.psakZero=$('#psZero').checked; if(st.psakZero) st.psakDetail=true; renderPsak(rows,d1,d2); };   // akun bersaldo nol hanya terlihat di rincian per akun
   $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print(); $('#btnXlsx').onclick=()=>psakXlsx();
+}
+/* ---------- Laporan Perubahan Ekuitas bentuk matriks (saldo awal → perubahan → saldo akhir; tahun lalu & periode ini) ---------- */
+const ekViewSel=()=>`<label class="pk">Tampilan <select id="ekView"><option value="matriks"${st.ekView!=='akun'?' selected':''}>Matriks (saldo awal, perubahan, saldo akhir)</option><option value="akun"${st.ekView==='akun'?' selected':''}>Per komponen / akun</option></select></label>`;
+function renderEkuitas(E,rows,d1,d2){
+  st.psak={kind:'ekuitas118',d1,d2,E}; const N=E.cols.length+1+(E.note?1:0), K={rupiah:true};
+  $('#pgRpt').classList.remove('wide'); $('#rTitle').textContent=E.title; $('#rPer').innerHTML=[...E.per,E.sub].map(x=>`<div>${esc(x)}</div>`).join('');
+  const jeda=`<tr class="ek-gap"><td colspan="${N}"></td></tr>`;
+  const body=E.rows.map((x,i)=>(i&&x.t==='saldo'&&!x.akhir?jeda:'')+`<tr class="ek-${x.t}${x.akhir?' ek-akhir':''}"><td>${esc(x.label)}</td>${E.note?`<td class="c">${esc(x.note||'')}</td>`:''}${x.vals.map(v=>`<td class="r nw">${psakNum(v,K)}</td>`).join('')}</tr>`).join('');
+  $('#rBody').innerHTML=`<div class="pkbar psbar">${ekViewSel()}</div><table class="gl ek"><colgroup><col>${E.note?'<col style="width:90px">':''}${'<col style="width:150px">'.repeat(E.cols.length)}</colgroup><thead><tr><th></th>${E.note?'<th>Catatan</th>':''}${E.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}${jeda}${E.kaki.map(k=>`<tr class="ek-kaki"><td colspan="${N}">${esc(k)}</td></tr>`).join('')}</tbody></table>`;
+  $('#ekView').onchange=()=>{ st.ekView=$('#ekView').value; renderPsak(rows,d1,d2); };
+  $('#btnExpand').disabled=true; $('#btnPrint').onclick=()=>window.print(); $('#btnXlsx').onclick=()=>ekuitasXlsx();
+}
+async function ekuitasXlsx(){
+  const P=st.psak, E=P?.E; if(!E) return; ov.show('Mengekspor ke Excel',''); try{
+    const ExcelJS=await loadExcelJS(), wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Laporan',{views:[{showGridLines:false}]}), F=E.note?3:2, N=F+E.cols.length-1, font=o=>({name:'Arial',size:10,...o});
+    ws.columns=[{width:44},...(E.note?[{width:13}]:[]),...E.cols.map(()=>({width:21}))]; ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+    const tengah=(t,f)=>{ const r=ws.addRow([t]); ws.mergeCells(r.number,1,r.number,N); r.getCell(1).font=font(f); r.getCell(1).alignment={horizontal:'center'}; return r; };
+    tengah(st.company?.name||'',{bold:true,size:12}); tengah(E.title,{bold:true,size:12}); for(const t of E.per) tengah(t,{}); tengah(E.sub,{italic:true});
+    const g=ws.addRow([]); for(let i=1;i<=N;i++) g.getCell(i).border={bottom:{style:'double'}};
+    const h=ws.addRow(['',...(E.note?['Catatan']:[]),...E.cols]); h.height=44; for(let i=2;i<=N;i++){ const c=h.getCell(i); c.font=font({bold:true}); c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; c.border={bottom:{style:'medium'}}; }
+    E.rows.forEach((x,i)=>{ if(x.t==='saldo'&&!x.akhir&&i) ws.addRow([]); const r=ws.addRow([x.label,...(E.note?[x.note||'']:[]),...x.vals.map(v=>Math.round(v)||0)]), b=x.t==='saldo';
+      for(let k=1;k<=N;k++){ const c=r.getCell(k); c.font=font({bold:b}); if(k>=F){ c.numFmt='#,##0;(#,##0);"-"'; c.alignment={horizontal:'right'}; if(b) c.border={...(x.akhir?{top:{style:'thin'}}:{}),bottom:{style:'double'}}; } else if(k===2) c.alignment={horizontal:'center'}; } });
+    ws.addRow([]); for(const t of E.kaki) tengah(t,{italic:true});
+    const url=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})), a=document.createElement('a');
+    a.href=url; a.download=`${st.report.title.replace(/[^\w]+/g,'_')}_${P.d1}_${P.d2}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch(err){ alert('Ekspor gagal: '+err.message); } finally{ ov.hide(); }
 }
 // Excel: angka asli (bisa dijumlah), judul grup & total tebal, indentasi mengikuti tingkat
 async function psakXlsx(){

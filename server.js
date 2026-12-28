@@ -498,7 +498,8 @@ app.get('/company-name', (req, res) => {
   for (const f of [path.join(DATA_DIR, 'company_names.json'), path.join(__dirname, 'config', 'company_names.json')]) {
     let j; try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') continue; return res.status(500).json({ error: 'company_names.json rusak: ' + e.message }); }
     const hit = Object.keys(j.slugs || {}).filter(p => slug && globRe(p).test(slug)).sort((a, b) => b.length - a.length)[0];
-    return res.json({ name: hit ? String(j.slugs[hit]) : null });
+    const v = hit ? j.slugs[hit] : null, o = v && typeof v === 'object' ? v : { name: v };
+    return res.json({ name: o.name ? String(o.name) : null, catatanEkuitas: o.catatanEkuitas || null });
   }
   res.json({ name: null });
 });

@@ -109,7 +109,37 @@
   }
 
   // Laporan Perubahan Ekuitas: per komponen ekuitas — saldo awal, laba periode, penambahan, pengurangan, saldo akhir
+  // Bentuk matriks: kolom Modal Saham | Komponen Ekuitas Lainnya | Saldo Laba | Jumlah, baris saldo awal → perubahan → saldo akhir,
+  // untuk periode tahun lalu lalu periode ini (baris jenis 'M' dari custom query). null = custom query versi lama (tanpa baris matriks).
+  const BIL = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas', 'Dua Belas'];
+  function ekuitasMatriks(rows, c) {
+    const M = rows.filter(r => str(r.jenis) === 'M'); if (!M.length) return null;
+    const cat = c.catatan || {}, pd1 = prev(c.d1), pd2 = prev(c.d2), a = D(c.d1), b = D(c.d2);
+    const n = a.getUTCDate() === 1 && isMonthEnd(b) ? (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1 : 0;
+    const setahun = n === 12, per = (x, y) => setahun ? `Tahun yang Berakhir pada Tanggal ${tgl(y)}` : BIL[n] ? `Periode ${BIL[n]} Bulan yang Berakhir pada Tanggal ${tgl(y)}` : `Periode ${tgl(x)} s/d ${tgl(y)}`;
+    const v = xs => { const z = ['modal', 'lain', 'laba'].map(f => xs.reduce((s, r) => s + num(r[f]), 0)); return [...z, z[0] + z[1] + z[2]]; };
+    const isi = z => z.some(x => Math.abs(x) >= 0.5), out = [];
+    for (const [p, x, y] of [['lalu', pd1, pd2], ['ini', c.d1, c.d2]]) {
+      const R = k => M.filter(r => str(r.periode) === p && str(r.kunci) === k);
+      let oci = v(R('oci')), lain = v(R('lainnya'));
+      // penghasilan komprehensif lain yang dipindah dari saldo laba lewat jurnal tersendiri (tanpa akun ekuitasnya): kedua sisi saldo laba saling menghapus
+      if (Math.abs(oci[2]) >= 0.5 && Math.abs(oci[2] + lain[2]) < 1) { oci = [oci[0], oci[1], 0, oci[0] + oci[1]]; lain = [lain[0], lain[1], 0, lain[0] + lain[1]]; }
+      // periode ini dimulai tepat setelah periode lalu berakhir (setahun penuh): saldo awal = saldo akhir di atasnya, tidak diulang
+      const sambung = p === 'ini' && D(x) - D(pd2) === 864e5;
+      if (!sambung) out.push({ t: 'saldo', label: 'Saldo Per ' + tgl(x), vals: v(R('awal')) });
+      const laba = v(R('laba')); out.push({ t: 'ubah', label: `${laba[3] < 0 ? 'Rugi' : 'Laba'} ${setahun ? 'Tahun' : 'Periode'} Berjalan`, note: str(cat.laba), vals: laba });
+      const mod = v(R('modal')); if (isi(mod)) out.push({ t: 'ubah', label: 'Setoran (Penarikan) Modal', note: str(cat.modal), vals: mod });
+      for (const g of groups(R('dividen').slice().sort((q, r) => str(q.buku).localeCompare(str(r.buku))), r => str(r.buku))) { const z = v(g.rows); if (isi(z)) out.push({ t: 'ubah', label: 'Pembagian Dividen' + (g.k ? ' Tahun Buku ' + g.k : ''), note: str(cat.dividen), vals: z }); }
+      if (isi(oci)) out.push({ t: 'ubah', label: 'Penghasilan Komprehensif Lain', note: str(cat.oci), vals: oci });
+      if (isi(lain)) out.push({ t: 'ubah', label: 'Perubahan Saldo Laba Lainnya', note: str(cat.lainnya), vals: lain });
+      out.push({ t: 'saldo', akhir: true, label: 'Saldo Per ' + tgl(y), vals: v(R('akhir')) });
+    }
+    return { title: 'LAPORAN PERUBAHAN EKUITAS' + (setahun ? '' : ' INTERIM'), per: ['Untuk ' + per(c.d1, c.d2), `(Dengan Perbandingan untuk ${per(pd1, pd2)})`], sub: '(Dinyatakan dalam Rupiah Penuh)',
+      cols: ['Modal Saham Ditempatkan Dan Disetor', 'Komponen Ekuitas Lainnya', 'Saldo Laba', 'Jumlah'], note: out.some(x => x.note), rows: out,
+      kaki: ['Catatan atas laporan keuangan merupakan bagian yang tidak terpisahkan', 'dari laporan keuangan secara keseluruhan'] };
+  }
   function ekuitas(rows, c) {
+    rows = rows.filter(r => str(r.jenis) !== 'M');
     const F = ['saldo_awal', 'laba_periode', 'penambahan', 'pengurangan', 'saldo_akhir'];
     rows = keep(rows, c, r => nz(r, F));
     const cols = [{ k: 'kode', label: 'Kode' }, { k: 'label', label: 'Komponen ekuitas' }, ...['Saldo awal', 'Laba (rugi) periode', 'Penambahan', 'Pengurangan', 'Saldo akhir'].map((l, i) => ({ k: i, label: l, num: true }))];
@@ -262,5 +292,5 @@
     calk118: { build: calk, title: 'CATATAN ATAS LAPORAN KEUANGAN', per: 'range', cls: 'p118', toggle: true, zero: true , noCmp: true },
   };
   if (P109 && P109.KINDS) Object.assign(P109.KINDS, KINDS);
-  return { KINDS, prev, prevPeriod, prevAsof };
+  return { KINDS, prev, prevPeriod, prevAsof, ekuitasMatriks };
 });
